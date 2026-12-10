@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: robo-minik
+    runtime: python
+    plan: free
+    buildCommand: python -m pip install -r requirements.txt
+    startCommand: gunicorn --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 65 web:app
+    healthCheckPath: /health
+    envVars:
+      - key: EVREN_API_KEY
+        sync: false
+      - key: EVREN_MODEL
+        value: auto
+      - key: ROBO_ACCESS_CODE
+        generateValue: true

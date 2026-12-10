@@ -1,0 +1,6 @@
+.env
+.env.*
+*kimlik*.txt
+__pycache__/
+*.py[cod]
+.venv/

@@ -1,0 +1,33 @@
+:root { font-family: "Segoe UI", system-ui, sans-serif; color: #18352b; background: #e9f1e9; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { display: grid; grid-template-columns: minmax(230px, 1fr) minmax(0, 1.4fr); min-height: 100vh; }
+.robot { display: grid; align-content: center; justify-items: center; min-height: 340px; padding: 28px;
+  color: white; text-align: center; background: linear-gradient(145deg, #112f29cc, #164e38aa), url("/arkaplan.png") center / cover; }
+.robot h1 { font-size: clamp(2.6rem, 7vw, 5rem); margin: 0; line-height: 1; letter-spacing: -0.06em; }
+.robot p { margin: 12px 0 0; font-size: 1.05rem; }
+.robot img { width: min(65%, 310px); max-height: 53vh; object-fit: contain; margin-top: 24px; }
+.chat { display: grid; grid-template-rows: auto minmax(180px, 1fr) auto; max-height: 100vh; padding: clamp(18px, 4vw, 50px); gap: 16px; }
+header h2 { margin: 0 0 8px; font-size: clamp(1.4rem, 4vw, 2.3rem); }
+header p { margin: 0; color: #425c50; }
+#messages { overflow: auto; overscroll-behavior: contain; background: #fff; padding: 16px; border-radius: 18px; }
+#messages p { width: fit-content; max-width: 92%; margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; }
+#messages span { display: block; margin-top: 3px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.reply { background: #e8f3ec; }
+.student { background: #e8efff; margin-left: auto !important; }
+.error { background: #fff0df; }
+form { display: grid; gap: 8px; }
+label { font-weight: 650; }
+label[hidden] { display: none; }
+input, textarea { width: 100%; margin-top: 4px; border: 1px solid #728f7e; border-radius: 10px; font: inherit; padding: 10px; color: inherit; }
+textarea { resize: vertical; max-height: 30vh; }
+.actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+button { border: 0; border-radius: 10px; background: #176b3a; color: white; padding: 11px 22px; font: inherit; font-weight: 700; cursor: pointer; }
+button:disabled { opacity: .65; cursor: wait; }
+:focus-visible { outline: 3px solid #235eb6; outline-offset: 2px; }
+@media (max-width: 680px) {
+  main { display: block; }
+  .robot { min-height: 0; padding: 20px; }
+  .robot img { width: 90px; max-height: 105px; margin-top: 12px; }
+  .chat { min-height: 550px; height: 72vh; }
+}
