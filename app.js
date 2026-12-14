@@ -84,7 +84,7 @@ function enterChat() {
   page.classList.add("session-open", "chat-open");
   fitChat();
 }
-byId("to-stage").onclick = () => page.classList.remove("chat-open");
+byId("to-stage").onclick = () => { stopVoice(); page.classList.remove("chat-open"); };
 byId("resume").onclick = enterChat;
 const campus = document.querySelector(".campus");
 const home = byId("home");
@@ -128,6 +128,8 @@ for (const id of ["register", "login", "forgot"]) {
 }
 
 function clearAccount() {
+  resetVoice();
+  mic.disabled = false;
   generation++;
   session = null;
   for (const d of document.querySelectorAll("dialog[open]")) d.close();
@@ -500,6 +502,189 @@ let activeThread = null;
 let history = [];
 let robotName = "Robo Minik";
 
+// Recognition is push-to-talk. Only the final transcript enters the chat request.
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+const synth = window.speechSynthesis;
+const canSpeak = !!(synth && window.SpeechSynthesisUtterance);
+const voiceStrip = byId("voice-strip");
+const mic = byId("mic");
+const voiceToggle = byId("voice-toggle");
+let voiceEnabled = false;
+let consented = false;
+let capture = null;
+let reading = null;
+let voiceEpoch = 0;
+
+function voiceState(state, title = "", detail = "") {
+  const pinned = messages.scrollHeight - messages.clientHeight - messages.scrollTop < 36;
+  voiceStrip.hidden = !state;
+  voiceStrip.dataset.state = state;
+  byId("voice-title").textContent = title;
+  byId("voice-detail").textContent = detail;
+  byId("voice-stop").textContent = state === "notice" ? "Kapat" : state === "listening" ? "İptal" : "Durdur";
+  mic.setAttribute("aria-pressed", String(state === "listening"));
+  mic.title = state === "listening" ? "Bitir ve gönder" : "Mikrofonla konuş";
+  mic.setAttribute("aria-label", mic.title);
+  if (pinned) messages.scrollTop = messages.scrollHeight;
+}
+function voiceAllowed() {
+  return session && !document.hidden && page.classList.contains("chat-open") && !document.querySelector("dialog[open]");
+}
+function stopVoice() {
+  voiceEpoch++;
+  const active = capture;
+  capture = null;
+  if (active) {
+    clearTimeout(active.timer);
+    active.rec.abort();
+    question.readOnly = false;
+    button.disabled = !session;
+  }
+  if (reading) {
+    clearTimeout(reading.timer);
+    reading = null;
+    synth.cancel();
+  }
+  voiceState("");
+}
+function resetVoice() {
+  stopVoice();
+  consented = false;
+  setVoice(false);
+}
+function setVoice(on) {
+  voiceEnabled = canSpeak && on;
+  voiceToggle.setAttribute("aria-pressed", String(voiceEnabled));
+  voiceToggle.title = voiceEnabled ? "Sesli yanıtları kapat" : "Sesli yanıtları aç";
+}
+function speechFailed() {
+  stopVoice();
+  voiceState("notice", "Seslendirme başlatılamadı", "Cihazındaki Türkçe ses ayarlarını kontrol et. Yanıtın altındaki Dinle düğmesini deneyebilirsin.");
+}
+function speak(text) {
+  if (!canSpeak || !voiceAllowed()) return;
+  stopVoice();
+  const clean = text.replace(/https?:\/\/\S+/g,"bağlantı").replace(/[*#_`]+/g," ").replace(/\s+/g," ").trim();
+  const chunks = clean.match(/.{1,155}(?:[.!?…](?=\s|$)|\s|$)|.{1,155}/gu) || [];
+  const job = {timer:0};
+  reading = job;
+  function next() {
+    if (job !== reading) return;
+    if (!chunks.length || !voiceAllowed()) { stopVoice(); return; }
+    const utter = new SpeechSynthesisUtterance(chunks.shift().trim());
+    job.utter = utter;
+    utter.lang = "tr-TR";
+    utter.rate = .98;
+    const voices = synth.getVoices().filter(v => /^tr([-_]|$)/i.test(v.lang));
+    if (voices.length) utter.voice = voices.find(v => v.localService) || voices[0];
+    const live = () => reading === job && job.utter === utter;
+    utter.onstart = () => {
+      if (!live()) return;
+      clearTimeout(job.timer);
+      job.timer = setTimeout(() => { if (live()) speechFailed(); }, 65000);
+      voiceState("speaking", robotName + " konuşuyor");
+    };
+    utter.onend = () => {
+      if (!live()) return;
+      clearTimeout(job.timer);
+      next();
+    };
+    utter.onerror = () => { if (live()) speechFailed(); };
+    job.timer = setTimeout(() => { if (live()) speechFailed(); }, 10000);
+    try { synth.speak(utter); } catch { speechFailed(); }
+  }
+  voiceState("loading", "Ses hazırlanıyor…");
+  next();
+}
+function startCapture() {
+  if (!voiceAllowed() || button.disabled) return;
+  stopVoice();
+  if (question.value.trim()) {
+    voiceState("notice","Yazdığın mesaj duruyor","Konuşmadan önce mesajını gönder veya temizle.");
+    return;
+  }
+  if (!Recognition) {
+    voiceState("notice","Ses tanıma kullanılamıyor","Bu tarayıcıda yazarak devam edebilir veya cihazının klavye mikrofonunu kullanabilirsin.");
+    return;
+  }
+  const failure = reason => {
+    stopVoice();
+    voiceState("notice","Mikrofon durdu", reason);
+  };
+  try {
+    const rec = new Recognition();
+    const job = {rec, timer:0, final:""};
+    capture = job;
+    rec.lang = "tr-TR";
+    rec.continuous = false;
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+    rec.onresult = e => {
+      if (capture !== job) return;
+      const all = Array.from(e.results);
+      job.final = all.filter(r => r.isFinal).map(r => r[0].transcript).join(" ").trim();
+      voiceState("listening","Dinliyorum…", all.map(r => r[0].transcript).join(" "));
+    };
+    rec.onerror = e => {
+      if (capture !== job) return;
+      const hints = {
+        "not-allowed":"Tarayıcı ayarlarından bu siteye mikrofon izni ver.",
+        "service-not-allowed":"Tarayıcında konuşma tanımaya izin verilmiyor.",
+        "audio-capture":"Mikrofonu kontrol et ve tekrar dene.",
+        "network":"Ses tanıma hizmetine ulaşılamadı. Bağlantını kontrol et.",
+        "no-speech":"Ses duyamadım. Tekrar konuşabilir misin?"
+      };
+      failure(hints[e.error] || "Ses tanınamadı. Tekrar dene veya yazarak devam et.");
+    };
+    rec.onend = () => {
+      if (capture !== job) return;
+      clearTimeout(job.timer);
+      capture = null;
+      question.readOnly = false;
+      button.disabled = !session;
+      voiceState("");
+      if (!voiceAllowed()) return;
+      if (!job.final) return failure("Ses duyamadım. Tekrar dene.");
+      if (job.final.length > question.maxLength) return failure("Soru çok uzun. Biraz daha kısa sor.");
+      question.value = job.final;
+      sizeComposer();
+      form.requestSubmit();
+    };
+    question.blur();
+    question.readOnly = true;
+    button.disabled = true;
+    voiceState("listening","Dinliyorum…","Bitirmek için mikrofona tekrar dokun.");
+    job.timer = setTimeout(() => { if (capture === job) failure("Dinleme süresi doldu. Tekrar dene."); }, 45000);
+    rec.start();
+  } catch { failure("Mikrofon başlatılamadı. Tarayıcı izinlerini kontrol et."); }
+}
+mic.onclick = () => {
+  if (capture) {
+    try { capture.rec.stop(); } catch { stopVoice(); }
+    return;
+  }
+  if (button.disabled) return;
+  if (!consented && Recognition && !question.value.trim()) {
+    stopVoice();
+    byId("voice-intro").showModal();
+  } else startCapture();
+};
+byId("voice-start").onclick = () => {
+  byId("voice-intro").close();
+  consented = true;
+  setVoice(true);
+  startCapture();
+};
+voiceToggle.onclick = () => {
+  stopVoice();
+  if (!canSpeak) return voiceState("notice","Bu tarayıcı seslendirmeyi desteklemiyor.");
+  setVoice(!voiceEnabled);
+  voiceState("notice", voiceEnabled ? "Sesli yanıtlar açık" : "Sesli yanıtlar kapalı");
+};
+byId("voice-stop").onclick = stopVoice;
+window.addEventListener("pagehide", stopVoice);
+document.addEventListener("visibilitychange", () => { if (document.hidden) stopVoice(); });
+
 function appendMessage(sender, text, kind) {
   const item = document.createElement("p");
   item.className = kind;
@@ -508,6 +693,14 @@ function appendMessage(sender, text, kind) {
   label.textContent = sender;
   body.textContent = text;
   item.append(label, body);
+  if (kind === "reply" && canSpeak) {
+    const replay = document.createElement("button");
+    replay.type = "button";
+    replay.className = "listen-reply";
+    replay.textContent = "▷ Dinle";
+    replay.onclick = () => { if (!capture) speak(text); };
+    item.append(replay);
+  }
   messages.append(item);
   messages.scrollTop = messages.scrollHeight;
 }
@@ -517,6 +710,9 @@ form.addEventListener("submit", async event => {
   const text = question.value.trim();
   if (!text || button.disabled || !session) return;
   const owner = session;
+  stopVoice();
+  const requestVoice = voiceEpoch;
+  mic.disabled = true;
   const current = { role: "user", content: text };
   button.disabled = true;
   question.value = "";
@@ -537,6 +733,7 @@ form.addEventListener("submit", async event => {
     if (response.status === 401) { clearAccount(); loginError.textContent = result.error; return; }
     if (!response.ok) throw new Error(result.error);
     appendMessage(robotName, result.answer, "reply");
+    if (voiceEnabled && requestVoice === voiceEpoch && voiceAllowed()) speak(result.answer);
     if (messages.lastElementChild.clientHeight > messages.clientHeight) {
       messages.scrollTop += messages.lastElementChild.getBoundingClientRect().top - messages.getBoundingClientRect().top - 12;
     }
@@ -552,6 +749,7 @@ form.addEventListener("submit", async event => {
     if (session !== owner) return;
     status.textContent = "";
     button.disabled = false;
+    mic.disabled = false;
     document.querySelector('[data-page="archive"]').disabled = false;
     if (!mobileChat.matches && page.classList.contains("chat-open") && !document.querySelector("dialog[open]")) question.focus();
   }
@@ -725,6 +923,7 @@ async function saveThread(key) {
 }
 
 function openThread(id) {
+  stopVoice();
   activeThread = id;
   history = threads.get(id)?.messages ?? [];
   messages.replaceChildren();
@@ -798,10 +997,10 @@ function updatePreview() {
 function applyProfile() {
   robotName = profile.name;
   byId("robot-title").textContent = robotName;
-  byId("chat-title").textContent = robotName + " ile sohbet";
+  byId("chat-title").textContent = robotName;
   mascot.setAttribute("aria-label", robotName);
   for (const label of document.querySelectorAll(".reply strong")) label.textContent = robotName;
-  for (const image of [pose, document.querySelector(".avatar img")]) {
+  for (const image of [pose, document.querySelector(".avatar img"), document.querySelector(".voice-head")]) {
     image.style.filter = "hue-rotate(" + profile.color + "deg)";
   }
   mascot.style.width = "min(66cqw, " + 61 * Number(profile.size) + "cqh, 550px)";
@@ -822,6 +1021,7 @@ restore();
 
 for (const trigger of document.querySelectorAll("[data-page]")) {
   trigger.onclick = () => {
+    stopVoice();
     held.clear();
     const page = byId(trigger.dataset.page);
     if (!session) return;

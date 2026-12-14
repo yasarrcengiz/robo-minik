@@ -11,8 +11,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <title>Robo Minik | Doğa Koleji</title>
-  <link rel="stylesheet" href="/style.css?v=accounts2">
-  <script src="/app.js?v=accounts2" defer></script>
+  <link rel="stylesheet" href="/style.css?v=voice1">
+  <script src="/app.js?v=voice1" defer></script>
 </head>
 <body>
   <main id="home">
@@ -129,6 +129,9 @@
     <section class="chat" aria-labelledby="chat-title">
       <header class="chat-head"><button id="to-stage" aria-label="Robot sahnesine dön">‹ Robot</button><span class="avatar" aria-hidden="true"><img src="/robot.png" alt=""></span>
         <div><h2 id="chat-title">Robo Minik ile sohbet</h2><p><span id="who"></span></p></div>
+        <button id="voice-toggle" aria-label="Sesli yanıtlar" title="Sesli yanıtları aç" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-5v16l-5-5H3Z"/><path class="sound-on" d="M16 8q4 4 0 8M19 5q7 7 0 14"/><path class="sound-off" d="m16 10 5 5m0-5-5 5"/></svg>
+        </button>
         <button id="chat-lock" aria-label="Çıkış yap">Çıkış</button>
       </header>
       <nav class="tools" aria-label="Robo Minik menüsü">
@@ -140,7 +143,28 @@
         <p class="reply"><strong>Robo Minik</strong><span>Merhaba! Bugün neyi merak ediyorsun?</span></p>
       </div>
       <form id="chat-form" autocomplete="off">
+        <div id="voice-strip" hidden>
+          <div class="voice-portrait" aria-hidden="true">
+            <div class="voice-head"><img src="/robot.png" alt="">
+              <svg viewBox="0 0 553 678" aria-hidden="true">
+                <g transform="translate(306 233) rotate(12)">
+                  <path fill="#e4beb0" d="M-44 1Q0 4 44 0Q42 44 0 44T-44 1"/>
+                  <g class="voice-jaw">
+                    <path fill="#12080e" d="M-42 0Q0 3 42 0C42 56 -42 56 -42 0"/>
+                    <path fill="#fff6eb" d="M-33 1Q0 4 33 1Q28 16 0 12T-33 1"/>
+                    <path fill="#bc4945" d="M-23 33Q-8 19 15 38Q-4 46 -23 33"/>
+                  </g>
+                </g>
+              </svg>
+            </div>
+          </div>
+          <div class="voice-info"><strong id="voice-title" role="status"></strong><small id="voice-detail"></small></div>
+          <button id="voice-stop" type="button">Durdur</button>
+        </div>
         <div class="composer">
+          <button id="mic" type="button" aria-label="Mikrofonla konuş" title="Mikrofonla konuş" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6"/></svg>
+          </button>
           <label class="sr-only" for="question">Mesajın</label>
           <textarea id="question" rows="1" maxlength="8000" enterkeyhint="send" required placeholder="Bir soru sor…" disabled></textarea>
           <button id="send" type="submit" disabled aria-label="Gönder"><span class="send-label">Gönder </span><span aria-hidden="true">↑</span></button>
@@ -153,6 +177,12 @@
       </footer>
     </section>
   </main>
+  <dialog id="voice-intro" aria-labelledby="voice-heading">
+    <header><h2 id="voice-heading">Sesli sohbet</h2><button class="close" aria-label="Kapat">×</button></header>
+    <p>Mikrofona izin ver ve Türkçe konuş. Konuşman bitince sorun otomatik gönderilir. Sonraki sorular için mikrofon düğmesine dokun. Sesli yanıtları üstteki hoparlörden kapatabilirsin.</p>
+    <p>Tarayıcın sesini tanıma hizmetine iletebilir. Robo Minik, EVREN’e sorunun metnini gönderir. Kişisel bilgi paylaşma.</p>
+    <button id="voice-start">Konuş ve gönder</button>
+  </dialog>
   <dialog id="install-guide" aria-labelledby="install-title">
     <header><h2 id="install-title">Ana ekrana ekle</h2><button class="close" aria-label="Kapat">×</button></header>
     <img src="/robo-180.png" width="76" height="76" alt="Robo Minik uygulama simgesi">
