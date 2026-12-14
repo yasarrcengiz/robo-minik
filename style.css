@@ -133,6 +133,11 @@ dialog a { color: #135c42; }
 .share { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .share a, .share button { padding: 10px; border-radius: 10px; background: #e4f2e8; color: #124b37; text-align: center; font-size: .9rem; font-weight: 650; text-decoration: none; }
 #save-warning { position: fixed; bottom: 0; background: #fff0dc; padding: 10px; }
+#install-app { width: 100%; margin-top: 6px; background: #e4f2e8; color: #124b37; font-size: .86rem; }
+#install-guide img { border-radius: 18px; }
+@media (display-mode: standalone) {
+  #install-app { display: none; }
+}
 @media (max-width: 720px) {
   h1 { max-width: 62%; font-size: 1.35rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .stage { flex-basis: clamp(170px, 30dvh, 260px); }
@@ -141,7 +146,7 @@ dialog a { color: #135c42; }
   .tools { padding-block: 0; }
   #chat-form { padding: 8px 12px; gap: 6px; }
   #messages { padding: 10px; }
-  .campus { min-height: 600px; }
+  .campus { min-height: 620px; padding-top: max(14px, env(safe-area-inset-top)); }
   .shortcut { display: none; }
   footer { padding: 6px 12px; }
 }

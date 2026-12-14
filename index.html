@@ -4,6 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#123c32">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="/robo-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/robo-180.png">
+  <meta name="apple-mobile-web-app-title" content="Robo Minik">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
   <title>Robo Minik | Doğa Koleji</title>
   <link rel="stylesheet" href="/style.css">
   <script src="/app.js" defer></script>
@@ -53,9 +59,20 @@
         <span id="status" role="status"></span>
         <small class="shortcut">Enter ile gönder · Shift+Enter ile alt satıra geç</small>
       </form>
-      <footer>Mesajların EVREN’e gönderilir. Kişisel bilgi paylaşma.</footer>
+      <footer>Mesajların EVREN’e gönderilir. Kişisel bilgi paylaşma.
+        <button id="install-app" hidden>Uygulamayı yükle</button>
+      </footer>
     </section>
   </main>
+  <dialog id="install-guide" aria-labelledby="install-title">
+    <header><h2 id="install-title">Ana ekrana ekle</h2><button class="close" aria-label="Kapat">×</button></header>
+    <img src="/robo-180.png" width="76" height="76" alt="Robo Minik uygulama simgesi">
+    <h3>iPhone veya iPad</h3>
+    <p>Safari’de Paylaş → Ana Ekrana Ekle’ye dokun. Görünüyorsa “Web Uygulaması Olarak Aç” seçeneğini aç ve Ekle’ye dokun.</p>
+    <h3>Android</h3>
+    <p>Chrome’da ⋮ menüsünden “Yükle ve kısayol oluştur” veya “Ana ekrana ekle” seçeneğini aç. Yükle’ye dokun.</p>
+    <p>Kurulumdan sonra ana ekranındaki Robo Minik simgesine dokunarak uygulamayı açabilirsin.</p>
+  </dialog>
   <dialog id="archive" aria-labelledby="archive-title">
     <header><h2 id="archive-title">Sohbetlerim</h2><button class="close" aria-label="Kapat">×</button></header>
     <button id="new-chat">+ Yeni sohbet</button>

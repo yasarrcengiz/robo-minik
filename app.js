@@ -6,6 +6,37 @@ const accessField = document.querySelector("#access-field");
 const button = document.querySelector("#send");
 const status = document.querySelector("#status");
 const byId = id => document.getElementById(id);
+const installButton = byId("install-app");
+const standalone = matchMedia("(display-mode: standalone)");
+let installPrompt;
+installButton.hidden = standalone.matches || navigator.standalone === true;
+window.addEventListener("beforeinstallprompt", event => {
+  event.preventDefault();
+  installPrompt = event;
+});
+window.addEventListener("appinstalled", () => {
+  installButton.hidden = true;
+  installPrompt = null;
+});
+installButton.onclick = async () => {
+  if (!installPrompt) {
+    byId("install-guide").showModal();
+    return;
+  }
+  const prompt = installPrompt;
+  installPrompt = null;
+  try {
+    await prompt.prompt();
+    if ((await prompt.userChoice).outcome === "accepted") installButton.hidden = true;
+  } catch {
+    byId("install-guide").showModal();
+  }
+};
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/sw.js").catch(() => {
+    console.warn("Çevrimdışı açılış bu tarayıcıda kullanılamıyor.");
+  });
+}
 const threadPrefix = "robo.chat.";
 const threads = new Map();
 let activeThread = null;

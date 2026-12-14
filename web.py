@@ -10,6 +10,11 @@ from evren import ChatError, answer
 
 ROOT = Path(__file__).resolve().parent
 FILES = {
+    "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
+    "/sw.js": ("sw.js", "text/javascript; charset=utf-8"),
+    "/robo-180.png": ("robo-180.png", "image/png"),
+    "/robo-192.png": ("robo-192.png", "image/png"),
+    "/robo-512.png": ("robo-512.png", "image/png"),
     "/": ("index.html", "text/html; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
