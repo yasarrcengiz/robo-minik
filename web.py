@@ -47,6 +47,8 @@ def chat(environ, start_response):
     received = environ.get("HTTP_X_ROBO_ACCESS_CODE", "").encode("latin-1")
     if expected and not hmac.compare_digest(expected, received):
         return json_response(start_response, "403 Forbidden", error="Erişim kodunu kontrol edin.")
+    if environ["PATH_INFO"] == "/api/check-access":
+        return json_response(start_response, "200 OK", verified=True)
     if environ.get("CONTENT_TYPE", "").split(";")[0].strip().lower() != "application/json":
         return json_response(start_response, "415 Unsupported Media Type", error="Mesaj biçimi geçersiz.")
 
@@ -78,7 +80,7 @@ def chat(environ, start_response):
 def app(environ, start_response):
     path = environ["PATH_INFO"]
     method = environ["REQUEST_METHOD"]
-    if path == "/api/chat" and method == "POST":
+    if path in {"/api/chat", "/api/check-access"} and method == "POST":
         return chat(environ, start_response)
     if path == "/health" and method == "GET":
         return json_response(start_response, "200 OK", status="ok")

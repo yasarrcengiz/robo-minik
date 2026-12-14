@@ -12,7 +12,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <title>Robo Minik | Doğa Koleji</title>
   <link rel="stylesheet" href="/style.css">
-  <script src="/app.js" defer></script>
+  <script src="/app.js?v=private1" defer></script>
 </head>
 <body>
   <main class="campus">
@@ -49,12 +49,13 @@
       <div id="messages" role="log" aria-label="Sohbet mesajları" tabindex="0">
         <p class="reply"><strong>Robo Minik</strong><span>Merhaba! Bugün neyi merak ediyorsun?</span></p>
       </div>
-      <form id="chat-form">
+      <form id="chat-form" autocomplete="off">
+        <button id="privacy" type="button">Özel sohbeti aç</button>
         <label id="access-field" hidden>Erişim kodu<input type="password" id="access" maxlength="128" autocomplete="off"></label>
         <div class="composer">
           <label class="sr-only" for="question">Mesajın</label>
-          <textarea id="question" rows="2" maxlength="8000" enterkeyhint="send" required placeholder="Bir soru sor…"></textarea>
-          <button id="send" type="submit">Gönder <span aria-hidden="true">↑</span></button>
+          <textarea id="question" rows="2" maxlength="8000" enterkeyhint="send" required placeholder="Bir soru sor…" disabled></textarea>
+          <button id="send" type="submit" disabled>Gönder <span aria-hidden="true">↑</span></button>
         </div>
         <span id="status" role="status"></span>
         <small class="shortcut">Enter ile gönder · Shift+Enter ile alt satıra geç</small>
@@ -73,10 +74,25 @@
     <p>Chrome’da ⋮ menüsünden “Yükle ve kısayol oluştur” veya “Ana ekrana ekle” seçeneğini aç. Yükle’ye dokun.</p>
     <p>Kurulumdan sonra ana ekranındaki Robo Minik simgesine dokunarak uygulamayı açabilirsin.</p>
   </dialog>
+  <dialog id="vault" aria-labelledby="vault-title">
+    <header><h2 id="vault-title">Özel sohbet</h2><button class="close" aria-label="Kapat">×</button></header>
+    <form id="unlock" autocomplete="off">
+      <p id="instructions"></p>
+      <label id="legacy-label" hidden>Eski kayıtları korumak için mevcut erişim kodu
+        <input type="password" id="legacy-code" maxlength="128" autocomplete="off">
+      </label>
+      <label for="secret">Kişisel sohbet parolası</label>
+      <input type="password" id="secret" required minlength="10" maxlength="256" autocomplete="off">
+      <label id="confirm-label" for="repeat-secret">Parolanı tekrarla</label>
+      <input type="password" id="repeat-secret" maxlength="256" autocomplete="off">
+      <p id="unlock-error" role="alert"></p>
+      <button id="unlock-button">Kilidi aç</button>
+    </form>
+  </dialog>
   <dialog id="archive" aria-labelledby="archive-title">
     <header><h2 id="archive-title">Sohbetlerim</h2><button class="close" aria-label="Kapat">×</button></header>
     <button id="new-chat">+ Yeni sohbet</button>
-    <p>Yanıtlanan sohbetler bu tarayıcıda saklanır. Bu cihazı kullananlar geçmişi görebilir.</p>
+    <p>Geçmiş bu tarayıcıda kişisel parolanla şifrelenir. Ayrılırken Kilitle’ye dokun.</p>
     <div id="threads"></div>
   </dialog>
   <dialog id="location-panel" aria-labelledby="location-title">

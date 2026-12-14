@@ -37,7 +37,179 @@ if ("serviceWorker" in navigator) {
     console.warn("Çevrimdışı açılış bu tarayıcıda kullanılamıyor.");
   });
 }
-const threadPrefix = "robo.chat.";
+const threadPrefix = "robo.private.";
+const vaultId = "robo.vault.v1";
+const vault = byId("vault");
+const archiveButton = document.querySelector('[data-page="archive"]');
+let session = null;
+let unlockAttempt = 0;
+let idleTimer;
+let requestedArchive = false;
+const encoder = new TextEncoder();
+
+async function deriveKey(password, salt) {
+  const material = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt: new Uint8Array(salt), iterations: 600000, hash: "SHA-256" },
+    material, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]
+  );
+}
+
+async function seal(key, id, value) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const bytes = new Uint8Array(await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv, additionalData: encoder.encode(id) }, key, encoder.encode(JSON.stringify(value))
+  ));
+  let raw = "";
+  for (let start = 0; start < bytes.length; start += 8192) {
+    raw += String.fromCharCode(...bytes.subarray(start, start + 8192));
+  }
+  return { iv: [...iv], data: btoa(raw) };
+}
+
+async function unseal(key, id, record) {
+  const bytes = Uint8Array.from(atob(record.data), char => char.charCodeAt(0));
+  const plain = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: new Uint8Array(record.iv), additionalData: encoder.encode(id) }, key, bytes
+  );
+  return JSON.parse(new TextDecoder().decode(plain));
+}
+
+function lockChat() {
+  session = null;
+  clearTimeout(idleTimer);
+  unlockAttempt++;
+  vault.close();
+  byId("unlock").reset();
+  byId("archive").close();
+  byId("threads").replaceChildren();
+  threads.clear();
+  history = [];
+  activeThread = null;
+  messages.replaceChildren();
+  appendMessage(robotName, "Sohbet kilitli. Başlamak için özel sohbeti aç.", "reply");
+  access.value = question.value = status.textContent = "";
+  button.disabled = question.disabled = true;
+  archiveButton.disabled = false;
+  byId("privacy").textContent = "Özel sohbeti aç";
+}
+
+function resetIdle() {
+  if (!session) return;
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(lockChat, 180000);
+}
+for (const event of ["pointerdown", "keydown", "input"]) document.addEventListener(event, resetIdle);
+window.addEventListener("pagehide", lockChat);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && (session || vault.open)) lockChat();
+});
+window.addEventListener("storage", event => {
+  if (event.key === vaultId || event.key === null) lockChat();
+});
+
+function requestUnlock(archive) {
+  requestedArchive = archive;
+  const create = !readLocal(vaultId);
+  byId("unlock").reset();
+  byId("unlock-error").textContent = "";
+  byId("instructions").textContent = create
+    ? "Bu tarayıcı için en az 10 karakterli kişisel bir parola oluştur. Varsa eski sohbetler bu parolayla korunacak. Parolanı unutursan geçmiş kurtarılamaz."
+    : "Bu cihazda oluşturduğun kişisel parolayı gir. Sohbet arka plana geçince veya 3 dakika işlem yapılmayınca kilitlenir.";
+  byId("confirm-label").hidden = byId("repeat-secret").hidden = !create;
+  byId("repeat-secret").required = create;
+  let legacy = false;
+  try {
+    legacy = create && Object.keys(localStorage).some(id => id.startsWith("robo.chat."));
+  } catch {
+    byId("unlock-error").textContent = "Tarayıcıda kayıt izni gerekli.";
+  }
+  byId("legacy-label").hidden = !legacy;
+  byId("legacy-code").required = legacy;
+  byId("unlock-button").disabled = false;
+  byId("unlock-button").textContent = create ? "Parola oluştur" : "Kilidi aç";
+  vault.showModal();
+  byId("secret").focus();
+}
+vault.addEventListener("close", () => {
+  unlockAttempt++;
+  byId("unlock").reset();
+});
+byId("privacy").onclick = () => session ? lockChat() : requestUnlock(false);
+
+byId("unlock").onsubmit = async event => {
+  event.preventDefault();
+  const attempt = ++unlockAttempt;
+  const error = byId("unlock-error");
+  const password = byId("secret").value;
+  const create = byId("repeat-secret").required;
+  if (create && (password.trim().length < 10 || password !== byId("repeat-secret").value)) {
+    error.textContent = "En az 10 karakterli aynı parolayı iki kutuya da yaz.";
+    return;
+  }
+  byId("unlock-button").disabled = true;
+  error.textContent = "Açılıyor…";
+  try {
+    if (byId("legacy-code").required) {
+      const response = await fetch("/api/check-access", {
+        method: "POST", headers: { "X-Robo-Access-Code": byId("legacy-code").value.trim() },
+      });
+      if (!response.ok || !(await response.json()).verified) {
+        error.textContent = "Eski kayıtlar için erişim kodu doğrulanamadı.";
+        return;
+      }
+    }
+    const stored = readLocal(vaultId);
+    const salt = stored?.salt || [...crypto.getRandomValues(new Uint8Array(16))];
+    const key = await deriveKey(password, salt);
+    if (attempt !== unlockAttempt || !vault.open) return;
+    if (stored) {
+      await unseal(key, vaultId, stored);
+    } else {
+      if (!create || localStorage.getItem(vaultId)) throw new Error();
+      const check = await seal(key, vaultId, "Robo Minik");
+      if (attempt !== unlockAttempt || !vault.open || localStorage.getItem(vaultId)) return;
+      localStorage.setItem(vaultId, JSON.stringify({ salt, ...check }));
+    }
+    const loaded = new Map();
+    for (const id of Object.keys(localStorage)) {
+      if (attempt !== unlockAttempt || !vault.open) return;
+      if (id.startsWith("robo.chat.")) {
+        const raw = localStorage.getItem(id);
+        const old = JSON.parse(raw);
+        const next = threadPrefix + id.slice("robo.chat.".length);
+        const encrypted = await seal(key, next, old);
+        if (attempt !== unlockAttempt || !vault.open) return;
+        if (!localStorage.getItem(next)) localStorage.setItem(next, JSON.stringify(encrypted));
+        const migrated = await unseal(key, next, readLocal(next));
+        if (JSON.stringify(migrated) !== JSON.stringify(old)) throw new Error();
+        if (localStorage.getItem(id) === raw) localStorage.removeItem(id);
+        loaded.set(next, migrated);
+      } else if (id.startsWith(threadPrefix)) {
+        loaded.set(id, await unseal(key, id, readLocal(id)));
+      }
+    }
+    if (attempt !== unlockAttempt || !vault.open) return;
+    for (const [id, thread] of loaded) threads.set(id, thread);
+    session = { key };
+    vault.close();
+    resetIdle();
+    button.disabled = question.disabled = false;
+    byId("privacy").textContent = "Sohbeti kilitle";
+    openThread(null);
+    if (requestedArchive) {
+      renderThreads();
+      byId("archive").showModal();
+    }
+  } catch (problem) {
+    if (attempt !== unlockAttempt) return;
+    error.textContent = problem.name === "OperationError"
+      ? "Parola yanlış veya kayıt açılamadı."
+      : "Geçmiş açılamadı. Tarayıcının depolama iznini ve boş alanı kontrol et.";
+  } finally {
+    byId("unlock-button").disabled = false;
+  }
+};
 const threads = new Map();
 let activeThread = null;
 let history = [];
@@ -67,7 +239,8 @@ function appendMessage(sender, text, kind) {
 form.addEventListener("submit", async event => {
   event.preventDefault();
   const text = question.value.trim();
-  if (!text || button.disabled) return;
+  if (!text || button.disabled || !session) return;
+  const owner = session;
   const current = { role: "user", content: text };
   button.disabled = true;
   question.value = "";
@@ -83,16 +256,19 @@ form.addEventListener("submit", async event => {
       })), current] }),
     });
     const result = await response.json();
+    if (session !== owner) return;
     if (response.status === 403) showAccessField();
     if (!response.ok) throw new Error(result.error);
     appendMessage(robotName, result.answer, "reply");
     history = [...history, current, { role: "assistant", content: result.answer }];
-    saveThread();
+    await saveThread(owner.key);
   } catch (error) {
+    if (session !== owner) return;
     const fallback = "Bağlantı kurulamadı. Biraz sonra yeniden dene.";
     appendMessage("Sistem", error instanceof TypeError ? fallback : error.message || fallback, "error");
     if (!question.value) question.value = text;
   } finally {
+    if (session !== owner) return;
     status.textContent = "";
     button.disabled = false;
     document.querySelector('[data-page="archive"]').disabled = false;
@@ -253,16 +429,17 @@ function readLocal(key) {
   }
 }
 
-function saveThread() {
-  const previous = activeThread && threads.get(activeThread);
-  const stored = activeThread && readLocal(activeThread);
-  // Keep both versions if another tab continued the same conversation.
-  if (!activeThread || (stored && stored.updated !== previous?.updated)) {
-    activeThread = threadPrefix + crypto.randomUUID();
-  }
+async function saveThread(key) {
+  if (!activeThread) activeThread = threadPrefix + crypto.randomUUID();
+  const id = activeThread;
   const thread = { updated: Date.now(), messages: history };
-  threads.set(activeThread, thread);
-  saveLocal(activeThread, thread);
+  threads.set(id, thread);
+  try {
+    const record = await seal(key, id, thread);
+    saveLocal(id, record);
+  } catch {
+    byId("save-warning").hidden = false;
+  }
 }
 
 function openThread(id) {
@@ -280,20 +457,7 @@ function openThread(id) {
 }
 
 function renderThreads() {
-  try {
-    for (const key of Object.keys(localStorage)) {
-      if (!key.startsWith(threadPrefix)) continue;
-      const thread = readLocal(key);
-      if (!Array.isArray(thread?.messages) || !thread.messages.length ||
-          thread.messages.length % 2 || !Number.isFinite(thread.updated)) continue;
-      if (!thread.messages.every((message, index) =>
-        typeof message?.content === "string" && message.role === (index % 2 ? "assistant" : "user"))) continue;
-      if (threads.get(key)?.updated >= thread.updated || key === activeThread) continue;
-      threads.set(key, thread);
-    }
-  } catch {
-    byId("save-warning").hidden = false;
-  }
+  if (!session) return;
   const list = byId("threads");
   list.replaceChildren();
   if (!threads.size) list.textContent = "Henüz kayıtlı sohbetin yok.";
@@ -370,11 +534,13 @@ byId("appearance").onsubmit = event => {
   byId("customize").close();
 };
 applyProfile();
+lockChat();
 
 for (const trigger of document.querySelectorAll("[data-page]")) {
   trigger.onclick = () => {
     held.clear();
     const page = byId(trigger.dataset.page);
+    if (page.id === "archive" && !session) return requestUnlock(true);
     if (page.id === "archive") renderThreads();
     if (page.id === "customize") previewProfile(profile);
     page.showModal();

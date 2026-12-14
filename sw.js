@@ -1,6 +1,6 @@
-const cacheName = "robo-minik-shell-v1";
+const cacheName = "robo-minik-shell-v2";
 const assets = new Set([
-  "/", "/app.js", "/style.css", "/robot.png", "/arkaplan.png",
+  "/", "/app.js?v=private1", "/style.css", "/robot.png", "/arkaplan.png",
   "/manifest.webmanifest", "/robo-180.png", "/robo-192.png", "/robo-512.png",
 ]);
 
@@ -18,18 +18,19 @@ self.addEventListener("activate", event => {
 self.addEventListener("fetch", event => {
   const { request } = event;
   const url = new URL(request.url);
-  if (request.method !== "GET" || url.origin !== self.location.origin || !assets.has(url.pathname)) return;
+  const asset = url.pathname + url.search;
+  if (request.method !== "GET" || url.origin !== self.location.origin || !assets.has(asset)) return;
   event.respondWith((async () => {
     const cache = await caches.open(cacheName);
     try {
       const response = await fetch(request);
       if (response.ok && !response.redirected) {
-        await cache.put(url.pathname, response.clone()).catch(() => {});
+        await cache.put(asset, response.clone()).catch(() => {});
       }
       if (response.status < 500) return response;
-      return await cache.match(url.pathname) || response;
+      return await cache.match(asset) || response;
     } catch {
-      return await cache.match(url.pathname) || Response.error();
+      return await cache.match(asset) || Response.error();
     }
   })());
 });

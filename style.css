@@ -135,6 +135,12 @@ dialog a { color: #135c42; }
 #save-warning { position: fixed; bottom: 0; background: #fff0dc; padding: 10px; }
 #install-app { width: 100%; margin-top: 6px; background: #e4f2e8; color: #124b37; font-size: .86rem; }
 #install-guide img { border-radius: 18px; }
+#privacy { min-height: 36px; color: #124b37; background: #e4f2e8; font-size: .86rem; }
+#unlock { padding: 0; border: 0; }
+#unlock input { width: 100%; min-height: 44px; font-size: 16px; }
+#unlock p { margin: 0; }
+#unlock-error { color: #983a24; }
+#chat-form:has(#question:disabled) :is(.composer, #access-field, .shortcut) { display: none; }
 @media (display-mode: standalone) {
   #install-app { display: none; }
 }
