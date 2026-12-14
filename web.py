@@ -100,7 +100,14 @@ def app(environ, start_response):
     if path == "/health" and method == "GET":
         try:
             accounts.setup()
-        except (OSError, psycopg.Error):
+        except (OSError, psycopg.Error) as err:
+            cause = str(err).lower()
+            markers = ("dns","not known","timeout","certificate","sslmode","channel binding",
+                       "authentication","password","endpoint","permission","admin code","not configured",
+                       "connection refused","ssl","network","unsupported","tenant","insecure","could not translate",
+                       "unable to resolve","invalid connection","invalid uri","server closed","sasl","connection reset")
+            hints = [marker for marker in markers if marker in cause]
+            print("Storage check:", type(err).__name__, getattr(err, "sqlstate", None), hints, flush=True)
             return json_response(start_response, "503 Service Unavailable", status="not ready")
         return json_response(start_response, "200 OK", status="ok", version="accounts-1")
     if method == "GET" and path in FILES:

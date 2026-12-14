@@ -9,6 +9,7 @@ import unicodedata
 from http.cookies import SimpleCookie
 from threading import Lock
 import psycopg
+import certifi
 from psycopg.rows import dict_row
 
 TTL = 180 * 86400
@@ -33,7 +34,7 @@ def connect():
     url = os.getenv("DATABASE_URL", "")
     if not url:
         raise OSError("Database is not configured")
-    return psycopg.connect(url, sslmode="verify-full", sslrootcert="system",
+    return psycopg.connect(url, sslmode="verify-full", sslrootcert=certifi.where(),
                            row_factory=dict_row, connect_timeout=12, prepare_threshold=None)
 
 
