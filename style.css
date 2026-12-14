@@ -271,7 +271,21 @@ body.chat-open { overflow: hidden; }
 #person-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
 #person-fields label { min-width:0; }
 #admin:has(#roster:not([hidden])) { width:min(94vw,760px); }
-#roster button { font-size:.84rem; }
+#admin:has(#roster:not([hidden])) { width:min(96vw,960px); }
+#roster button { font-size:.81rem; padding:7px 9px; margin:2px; }
+#roster [data-action=password] { color:#13513d; background:#e2f1eb; }
+#roster [data-action=delete] { color:#96241e; background:#fff0eb; }
+#roster button:hover { text-decoration:underline; }
+#record-name { overflow-wrap:anywhere; }
+#record-form, #record-form fieldset { display:grid; gap:10px; margin:0; padding:0; border:0; min-width:0; }
+#record-form { margin-top:12px; }
+#record-form label { display:grid; gap:5px; font-weight:600; font-size:.9rem; }
+#record-form input { width:100%; min-height:44px; font-size:16px; font-weight:400; }
+#record-form .close { width:auto; height:auto; font-size:1rem; background:#edf4ef; }
+#record-form .danger { background:#ac2c23; }
+#record-delete p, #record-error { margin:0; color:#9a2c22; }
+#record-error:empty { display:none; }
+@media(min-width:741px) { #roster th:last-child { width:35%; } }
 #student-name { overflow-wrap:anywhere; }
 #student-form { border:none; padding:0; }
 #legacy-open { margin-top:10px; background:#e4f2e8; color:#124b37; }
@@ -284,13 +298,14 @@ body.chat-open { overflow: hidden; }
 #roster th { background:#e9f4ed; }
 #recovery-value { display:block; font-size:1rem; background:#edf4ef; padding:14px; border-radius:12px; user-select:all; margin-bottom:16px; overflow-wrap:anywhere; }
 #who { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-@media(max-width:620px) {
+@media(max-width:740px) {
   #roster thead { position:absolute; clip-path:inset(50%); width:1px; overflow:hidden; }
   #roster tbody tr { display:grid; grid-template-columns:minmax(0,1fr) auto; padding-block:10px; border-top:1px solid #d4e4dc; }
   #roster tbody td { grid-column:1; border:0; padding:2px 4px; font-size:.84rem; }
   #roster td:first-child { font-weight:700; font-size:1rem; }
   #roster td:nth-child(2)::before { content:"@"; }
-  #roster td:last-child { grid-column:2; grid-row:1/4; align-self:center; }
+  #roster td:last-child { grid-column:1/-1; padding-top:8px; }
+  #roster td:first-child, #roster td:nth-child(2), #roster td:nth-child(3) { grid-column:1/-1; }
 }
 @media(max-width:740px) {
   .brandbar strong { font-size:.93rem; }

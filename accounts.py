@@ -147,7 +147,8 @@ def handle(db, env, data):
         if not user or user["uid"] != env.get("HTTP_X_ROBO_USER"):
             return unauthorized
         return 200, {}, None
-    if action not in ("admin", "admin-password", "student-password", "register", "login", "reset", "password"):
+    staff = {"admin", "admin-password", "student-password", "student-update", "student-delete"}
+    if action not in staff | {"register", "login", "reset", "password"}:
         return 404, {"error": "Bilinmeyen işlem."}, None
 
     def fail(message, status=400):
@@ -159,7 +160,7 @@ def handle(db, env, data):
         if not user or data.get("id") != user["uid"]:
             return unauthorized
         canonical = user["canonical"]
-    bucket = {"admin": "admin", "admin-password": "admin", "student-password": "admin", "register": "signup"}.get(action, "user:" + canonical)
+    bucket = "admin" if action in staff else ("signup" if action == "register" else "user:" + canonical)
     count = db.execute("SELECT count FROM failures WHERE bucket=%s", (bucket,)).fetchone()
     if count and count["count"] >= 8:
         return fail("Çok fazla deneme yapıldı. 5 dakika sonra tekrar dene.", 429)
@@ -169,7 +170,7 @@ def handle(db, env, data):
                     DO UPDATE SET count=failures.count+1""", (bucket, now+300))
         return fail(message, 403)
 
-    if action in ("admin", "admin-password", "student-password"):
+    if action in staff:
         if not valid_code(db, "ogretmen", data.get("code", "")):
             return denied("Yönetici kodu geçersiz.")
         db.execute("DELETE FROM failures WHERE bucket=%s", (bucket,))
@@ -183,6 +184,33 @@ def handle(db, env, data):
                 return fail("Mevcut koddan ve sınıf kodundan farklı bir kod seç.")
             update_admin(db, new)
             return 200, {"changed": True}, None
+        if action.startswith("student-"):
+            target = db.execute("SELECT uid,name,canonical FROM users WHERE uid=%s",
+                                (data.get("id", ""),)).fetchone()
+            if not target or target["name"] != name:
+                return fail("Kayıt silinmiş veya değişmiş. Listeyi yeniden aç.", 404)
+            uid = target["uid"]
+        if action == "student-update":
+            first = person_name(data.get("first_name", ""))
+            last = person_name(data.get("last_name", ""))
+            new_name = unicodedata.normalize("NFC", data.get("username", "").strip())
+            if not first or not last:
+                return fail("Geçerli bir ad ve soyad yaz.")
+            if not re.fullmatch(r"[a-zA-ZçÇğĞıİöÖşŞüÜ0-9_.-]{3,24}", new_name):
+                return fail("Kullanıcı adı 3–24 karakter olmalı. Harf, rakam, nokta, tire veya alt çizgi kullan.")
+            new_id = new_name.replace("İ", "i").replace("I", "ı").casefold()
+            if db.execute("SELECT uid FROM users WHERE canonical=%s AND uid<>%s", (new_id, uid)).fetchone():
+                return fail("Bu kullanıcı adı başka bir öğrenciye ait.", 409)
+            db.execute("UPDATE users SET first_name=%s,last_name=%s,name=%s,canonical=%s WHERE uid=%s",
+                       (first, last, new_name, new_id, uid))
+            if new_id != target["canonical"]:
+                db.execute("DELETE FROM failures WHERE bucket=%s", ("user:" + target["canonical"],))
+        if action == "student-delete":
+            if data.get("confirm") != target["name"]:
+                return fail("Silmek için öğrencinin kullanıcı adını aynen yaz.")
+            db.execute("DELETE FROM sessions WHERE uid=%s", (uid,))
+            db.execute("DELETE FROM failures WHERE bucket=%s", ("user:" + target["canonical"],))
+            db.execute("DELETE FROM users WHERE uid=%s", (uid,))
         if action == "student-password":
             new = data.get("password", "")
             if not 6 <= len(new.strip()) <= 256:
@@ -191,16 +219,13 @@ def handle(db, env, data):
                 return fail("Yeni şifreler eşleşmiyor.")
             if new == data["code"]:
                 return fail("Yönetici kodunu öğrenci şifresi olarak kullanma.")
-            target = db.execute("SELECT uid,canonical FROM users WHERE name=%s", (name,)).fetchone()
-            if not target:
-                return fail("Bu kullanıcı bulunamadı.", 404)
             salt = secrets.token_bytes(16)
             db.execute("UPDATE users SET salt=%s,digest=%s WHERE uid=%s",
                        (salt, password_hash(new, salt), target["uid"]))
             db.execute("DELETE FROM sessions WHERE uid=%s", (target["uid"],))
             db.execute("DELETE FROM failures WHERE bucket=%s", ("user:" + target["canonical"],))
             return 200, {"changed": True}, None
-        rows = db.execute("SELECT name,first_name,last_name,created FROM users ORDER BY created DESC, name")
+        rows = db.execute("SELECT uid,name,first_name,last_name,created FROM users ORDER BY created DESC, name")
         return 200, {"users": [dict(r) for r in rows]}, None
     if action != "password" and not re.fullmatch(r"[a-zA-ZçÇğĞıİöÖşŞüÜ0-9_.-]{3,24}", name):
         return fail("Kullanıcı adı 3–24 karakter olmalı. Harf, rakam, nokta, tire veya alt çizgi kullan.")

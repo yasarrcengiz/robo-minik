@@ -11,8 +11,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <title>Robo Minik | Doğa Koleji</title>
-  <link rel="stylesheet" href="/style.css?v=accounts1">
-  <script src="/app.js?v=accounts1" defer></script>
+  <link rel="stylesheet" href="/style.css?v=accounts2">
+  <script src="/app.js?v=accounts2" defer></script>
 </head>
 <body>
   <main id="home">
@@ -69,8 +69,27 @@
         </form>
       </details>
       <p id="count"></p>
-      <table><thead><tr><th>Ad soyad</th><th>Kullanıcı adı</th><th>Kayıt tarihi</th><th>İşlem</th></tr></thead><tbody id="rows"></tbody></table>
+      <table><thead><tr><th>Ad soyad</th><th>Kullanıcı adı</th><th>Kayıt tarihi</th><th>İşlemler</th></tr></thead><tbody id="rows"></tbody></table>
     </div>
+  </dialog>
+  <dialog id="record-dialog" aria-labelledby="record-title">
+    <header><h2 id="record-title">Öğrenci bilgileri</h2><button class="close" aria-label="Kapat">×</button></header>
+    <strong id="record-name"></strong>
+    <form id="record-form" autocomplete="off">
+      <fieldset id="record-edit">
+        <label>Ad<input id="record-first" required maxlength="60"></label>
+        <label>Soyad<input id="record-last" required maxlength="60"></label>
+        <label>Kullanıcı adı<input id="record-username" required minlength="3" maxlength="24"></label>
+      </fieldset>
+      <fieldset id="record-delete" hidden disabled>
+        <p>Bu işlem geri alınamaz. Hesap silinir ve tüm oturumlar kapanır. Cihazlarda kalan şifreli sohbetlere bu hesapla yeniden erişilemez.</p>
+        <label>Onay için kullanıcı adını yaz (@ olmadan)<input id="record-confirm" required maxlength="24" autocapitalize="none" spellcheck="false"></label>
+      </fieldset>
+      <label>Yönetici kodu<input type="password" id="record-code" autocomplete="off" required maxlength="128"></label>
+      <p id="record-error" role="alert"></p>
+      <button id="record-save">Değişiklikleri kaydet</button>
+      <button type="button" class="close">Vazgeç</button>
+    </form>
   </dialog>
   <dialog id="student-dialog" aria-labelledby="student-title">
     <header><h2 id="student-title">Öğrenci şifresini değiştir</h2><button class="close" aria-label="Kapat">×</button></header>

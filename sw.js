@@ -1,6 +1,6 @@
-const cacheName = "robo-minik-shell-accounts1";
+const cacheName = "robo-minik-shell-accounts2";
 const assets = new Set([
-  "/", "/app.js?v=accounts1", "/style.css?v=accounts1", "/robot.png", "/arkaplan.png",
+  "/", "/app.js?v=accounts2", "/style.css?v=accounts2", "/robot.png", "/arkaplan.png",
   "/manifest.webmanifest", "/robo-180.png", "/robo-192.png", "/robo-512.png",
 ]);
 

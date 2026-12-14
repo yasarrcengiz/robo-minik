@@ -286,6 +286,85 @@ byId("legacy-form").onsubmit = async event => {
 const admin = byId("admin");
 let adminTimer;
 let adminAttempt = 0;
+function renderRoster(users) {
+  byId("rows").replaceChildren();
+  byId("count").textContent = users.length + " kayıtlı kullanıcı";
+  for (const item of users) {
+    const row = byId("rows").insertRow();
+    const fullName = [item.first_name,item.last_name].filter(Boolean).join(" ");
+    row.insertCell().textContent = fullName || "Belirtilmedi";
+    row.insertCell().textContent = item.name;
+    row.insertCell().textContent = new Date(item.created * 1000).toLocaleDateString("tr-TR");
+    const cell = row.insertCell();
+    for (const [action, label] of [["update","Düzenle"],["password","Şifreyi değiştir"],["delete","Kaydı sil"]]) {
+      const control = document.createElement("button");
+      control.textContent = label;
+      control.dataset.action = action;
+      control.setAttribute("aria-label", item.name + " · " + label);
+      control.onclick = () => action === "password" ? editStudent(item,fullName) : manageStudent(item,fullName,action);
+      cell.append(control);
+    }
+  }
+}
+
+const recordDialog = byId("record-dialog");
+const recordForm = byId("record-form");
+let recordTask;
+function resetRecord() {
+  recordTask = null;
+  recordForm.reset();
+  byId("record-name").textContent = byId("record-error").textContent = "";
+}
+recordDialog.onclose = resetRecord;
+function manageStudent(item, fullName, action) {
+  resetRecord();
+  recordTask = {item,action};
+  const deleting = action === "delete";
+  byId("admin-notice").textContent = "";
+  byId("record-title").textContent = deleting ? "Öğrenci kaydını sil" : "Öğrenci bilgilerini düzenle";
+  byId("record-name").textContent = fullName + " (@" + item.name + ")";
+  byId("record-edit").hidden = byId("record-edit").disabled = deleting;
+  byId("record-delete").hidden = byId("record-delete").disabled = !deleting;
+  byId("record-first").value = item.first_name;
+  byId("record-last").value = item.last_name;
+  byId("record-username").value = item.name;
+  byId("record-save").textContent = deleting ? "Kaydı kalıcı olarak sil" : "Değişiklikleri kaydet";
+  byId("record-save").classList.toggle("danger", deleting);
+  recordDialog.showModal();
+  byId(deleting ? "record-confirm" : "record-first").focus();
+}
+recordForm.onsubmit = async event => {
+  event.preventDefault();
+  const task = recordTask;
+  const save = byId("record-save");
+  if (!task || !admin.open || save.disabled) return;
+  const {item,action} = task;
+  const error = byId("record-error");
+  const fields = {id:item.uid, name:item.name, code:byId("record-code").value.trim()};
+  if (action === "delete") {
+    fields.confirm = byId("record-confirm").value;
+    if (fields.confirm !== item.name) {
+      error.textContent = "Kullanıcı adını @ işareti olmadan aynen yaz.";
+      return;
+    }
+  } else {
+    fields.first_name = byId("record-first").value;
+    fields.last_name = byId("record-last").value;
+    fields.username = byId("record-username").value;
+  }
+  save.disabled = true;
+  error.textContent = "";
+  try {
+    const {users} = await api("student-" + action, fields);
+    if (task !== recordTask || !admin.open) return;
+    renderRoster(users);
+    recordDialog.close();
+    byId("admin-notice").textContent = action === "delete" ? "@" + item.name + " kaydı silindi." : "Öğrenci bilgileri güncellendi.";
+    admin.scrollTop = 0;
+  } catch (problem) {
+    if (recordTask === task) error.textContent = problem.message;
+  } finally { save.disabled = false; }
+};
 const studentDialog = byId("student-dialog");
 const studentForm = byId("student-form");
 let selectedStudent = null;
@@ -318,7 +397,7 @@ studentForm.onsubmit = async event => {
   save.disabled = true;
   errorBox.textContent = "";
   try {
-    await api("student-password", {name:item.name, code:byId("student-check").value.trim(), password, confirm});
+    await api("student-password", {id:item.uid, name:item.name, code:byId("student-check").value.trim(), password, confirm});
     if (!admin.open || selectedStudent !== item) return;
     studentDialog.close();
     byId("admin-notice").textContent = "@" + item.name + " için şifre değiştirildi. Öğrenci yeni şifresiyle giriş yapabilir.";
@@ -328,6 +407,8 @@ studentForm.onsubmit = async event => {
   } finally { save.disabled = false; }
 };
 function clearRoster() {
+  recordDialog.close();
+  resetRecord();
   studentDialog.close();
   clearStudent();
   adminAttempt++;
@@ -357,19 +438,7 @@ byId("admin-form").onsubmit = async event => {
     byId("admin-notice").textContent = "";
     byId("admin-form").hidden = true;
     byId("roster").hidden = false;
-    byId("count").textContent = users.length + " kayıtlı kullanıcı";
-    for (const item of users) {
-      const row = byId("rows").insertRow();
-      const fullName = [item.first_name,item.last_name].filter(Boolean).join(" ");
-      row.insertCell().textContent = fullName || "Belirtilmedi";
-      row.insertCell().textContent = item.name;
-      row.insertCell().textContent = new Date(item.created * 1000).toLocaleDateString("tr-TR");
-      const edit = document.createElement("button");
-      edit.textContent = "Şifreyi değiştir";
-      edit.setAttribute("aria-label", item.name + " için şifreyi değiştir");
-      edit.onclick = () => editStudent(item,fullName);
-      row.insertCell().append(edit);
-    }
+    renderRoster(users);
     adminTimer = setTimeout(() => admin.close(), 180000);
   } catch (error) { if (attempt === adminAttempt) byId("admin-error").textContent = error.message; }
 };
