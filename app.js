@@ -75,7 +75,42 @@ async function unseal(key, id, record) {
   return JSON.parse(new TextDecoder().decode(plain));
 }
 
+const mobileChat = matchMedia("(max-width: 720px), (pointer: coarse) and (max-height: 540px)");
+const page = document.body;
+function sizeComposer() {
+  question.style.height = "";
+  if (!mobileChat.matches || !question.clientWidth) return;
+  question.style.height = "auto";
+  question.style.height = question.scrollHeight + "px";
+}
+function fitChat() {
+  if (!session || !page.classList.contains("chat-open")) return;
+  const viewport = window.visualViewport;
+  const height = viewport?.height ?? innerHeight;
+  const atEnd = messages.scrollHeight - messages.clientHeight - messages.scrollTop < 32;
+  page.style.setProperty("--available", height + "px");
+  page.style.setProperty("--pan", (viewport?.offsetTop ?? 0) + "px");
+  page.classList.toggle("compact", height < 475);
+  sizeComposer();
+  if (atEnd) messages.scrollTop = messages.scrollHeight;
+}
+function enterChat() {
+  if (!session) return;
+  page.classList.add("session-open", "chat-open");
+  fitChat();
+}
+byId("to-stage").onclick = () => page.classList.remove("chat-open");
+byId("resume").onclick = enterChat;
+byId("stage-lock").onclick = byId("chat-lock").onclick = lockChat;
+question.addEventListener("input", sizeComposer);
+window.addEventListener("resize", fitChat);
+window.visualViewport?.addEventListener("resize", fitChat);
+window.visualViewport?.addEventListener("scroll", fitChat);
+
 function lockChat() {
+  page.classList.remove("session-open", "chat-open", "compact");
+  form.classList.remove("access-ok");
+  question.style.height = "";
   session = null;
   clearTimeout(idleTimer);
   unlockAttempt++;
@@ -196,6 +231,7 @@ byId("unlock").onsubmit = async event => {
     resetIdle();
     button.disabled = question.disabled = false;
     byId("privacy").textContent = "Sohbeti kilitle";
+    enterChat();
     openThread(null);
     if (requestedArchive) {
       renderThreads();
@@ -216,6 +252,7 @@ let history = [];
 let robotName = "Robo Minik";
 
 function showAccessField() {
+  form.classList.remove("access-ok");
   accessField.hidden = false;
   access.required = true;
 }
@@ -244,6 +281,7 @@ form.addEventListener("submit", async event => {
   const current = { role: "user", content: text };
   button.disabled = true;
   question.value = "";
+  sizeComposer();
   status.textContent = robotName + " yanıt hazırlıyor…";
   document.querySelector('[data-page="archive"]').disabled = true;
   appendMessage("Sen", text, "student");
@@ -259,7 +297,11 @@ form.addEventListener("submit", async event => {
     if (session !== owner) return;
     if (response.status === 403) showAccessField();
     if (!response.ok) throw new Error(result.error);
+    if (access.value.trim()) form.classList.add("access-ok");
     appendMessage(robotName, result.answer, "reply");
+    if (mobileChat.matches && messages.lastElementChild.clientHeight > messages.clientHeight) {
+      messages.scrollTop += messages.lastElementChild.getBoundingClientRect().top - messages.getBoundingClientRect().top - 12;
+    }
     history = [...history, current, { role: "assistant", content: result.answer }];
     await saveThread(owner.key);
   } catch (error) {
@@ -267,12 +309,13 @@ form.addEventListener("submit", async event => {
     const fallback = "Bağlantı kurulamadı. Biraz sonra yeniden dene.";
     appendMessage("Sistem", error instanceof TypeError ? fallback : error.message || fallback, "error");
     if (!question.value) question.value = text;
+    sizeComposer();
   } finally {
     if (session !== owner) return;
     status.textContent = "";
     button.disabled = false;
     document.querySelector('[data-page="archive"]').disabled = false;
-    if (!document.querySelector("dialog[open]") && (!access.required || access.value)) question.focus();
+    if (!mobileChat.matches && !document.querySelector("dialog[open]") && (!access.required || access.value)) question.focus();
   }
 });
 
@@ -452,6 +495,7 @@ function openThread(id) {
     appendMessage(mine ? "Sen" : robotName, message.content, mine ? "student" : "reply");
   }
   question.value = "";
+  sizeComposer();
   byId("archive").close();
   messages.scrollTop = messages.scrollHeight;
 }
