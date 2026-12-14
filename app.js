@@ -5,7 +5,12 @@ const access = document.querySelector("#access");
 const accessField = document.querySelector("#access-field");
 const button = document.querySelector("#send");
 const status = document.querySelector("#status");
+const byId = id => document.getElementById(id);
+const threadPrefix = "robo.chat.";
+const threads = new Map();
+let activeThread = null;
 let history = [];
+let robotName = "Robo Minik";
 
 function showAccessField() {
   accessField.hidden = false;
@@ -35,19 +40,23 @@ form.addEventListener("submit", async event => {
   const current = { role: "user", content: text };
   button.disabled = true;
   question.value = "";
-  status.textContent = "Robo Minik yanıt hazırlıyor…";
+  status.textContent = robotName + " yanıt hazırlıyor…";
+  document.querySelector('[data-page="archive"]').disabled = true;
   appendMessage("Sen", text, "student");
   try {
     const response = await fetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Robo-Access-Code": access.value.trim() },
-      body: JSON.stringify({ messages: [...history, current] }),
+      body: JSON.stringify({ messages: [...history.slice(-8).map(message => ({
+        role: message.role, content: message.content.slice(0, 8000),
+      })), current] }),
     });
     const result = await response.json();
     if (response.status === 403) showAccessField();
     if (!response.ok) throw new Error(result.error);
-    appendMessage("Robo Minik", result.answer, "reply");
-    history = [...history, current, { role: "assistant", content: result.answer.slice(0, 8000) }].slice(-8);
+    appendMessage(robotName, result.answer, "reply");
+    history = [...history, current, { role: "assistant", content: result.answer }];
+    saveThread();
   } catch (error) {
     const fallback = "Bağlantı kurulamadı. Biraz sonra yeniden dene.";
     appendMessage("Sistem", error instanceof TypeError ? fallback : error.message || fallback, "error");
@@ -55,7 +64,8 @@ form.addEventListener("submit", async event => {
   } finally {
     status.textContent = "";
     button.disabled = false;
-    if (!access.required || access.value) question.focus();
+    document.querySelector('[data-page="archive"]').disabled = false;
+    if (!document.querySelector("dialog[open]") && (!access.required || access.value)) question.focus();
   }
 });
 
@@ -160,6 +170,7 @@ function animateRobot(now) {
 }
 
 document.addEventListener("keydown", event => {
+  if (document.querySelector("dialog[open]")) return;
   const action = keys[event.code];
   if (!action || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
   if (event.target.closest("input, textarea, [contenteditable], #messages, #chat-form")) return;
@@ -193,3 +204,224 @@ controls.addEventListener("click", event => {
   act(action);
   if (event.detail) control.blur();
 });
+
+function saveLocal(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+    byId("save-warning").hidden = true;
+  } catch {
+    byId("save-warning").hidden = false;
+  }
+}
+
+function readLocal(key) {
+  try {
+    return JSON.parse(localStorage.getItem(key));
+  } catch {
+    return null;
+  }
+}
+
+function saveThread() {
+  const previous = activeThread && threads.get(activeThread);
+  const stored = activeThread && readLocal(activeThread);
+  // Keep both versions if another tab continued the same conversation.
+  if (!activeThread || (stored && stored.updated !== previous?.updated)) {
+    activeThread = threadPrefix + crypto.randomUUID();
+  }
+  const thread = { updated: Date.now(), messages: history };
+  threads.set(activeThread, thread);
+  saveLocal(activeThread, thread);
+}
+
+function openThread(id) {
+  activeThread = id;
+  history = threads.get(id)?.messages ?? [];
+  messages.replaceChildren();
+  if (!history.length) appendMessage(robotName, "Merhaba! Bugün neyi merak ediyorsun?", "reply");
+  for (const message of history) {
+    const mine = message.role === "user";
+    appendMessage(mine ? "Sen" : robotName, message.content, mine ? "student" : "reply");
+  }
+  question.value = "";
+  byId("archive").close();
+  messages.scrollTop = messages.scrollHeight;
+}
+
+function renderThreads() {
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (!key.startsWith(threadPrefix)) continue;
+      const thread = readLocal(key);
+      if (!Array.isArray(thread?.messages) || !thread.messages.length ||
+          thread.messages.length % 2 || !Number.isFinite(thread.updated)) continue;
+      if (!thread.messages.every((message, index) =>
+        typeof message?.content === "string" && message.role === (index % 2 ? "assistant" : "user"))) continue;
+      if (threads.get(key)?.updated >= thread.updated || key === activeThread) continue;
+      threads.set(key, thread);
+    }
+  } catch {
+    byId("save-warning").hidden = false;
+  }
+  const list = byId("threads");
+  list.replaceChildren();
+  if (!threads.size) list.textContent = "Henüz kayıtlı sohbetin yok.";
+  for (const [key, thread] of [...threads].sort((a, b) => b[1].updated - a[1].updated)) {
+    const row = document.createElement("div");
+    const open = document.createElement("button");
+    const title = document.createElement("strong");
+    const detail = document.createElement("small");
+    title.textContent = thread.messages[0].content;
+    detail.textContent = new Date(thread.updated).toLocaleString("tr-TR", {
+      dateStyle: "medium", timeStyle: "short",
+    }) + " · " + thread.messages.length + " mesaj";
+    open.append(title, detail);
+    open.onclick = () => openThread(key);
+    const remove = document.createElement("button");
+    remove.textContent = "Sil";
+    remove.onclick = () => {
+      if (!confirm("Bu sohbet bu tarayıcıdan silinsin mi?")) return;
+      try {
+        localStorage.removeItem(key);
+      } catch {
+        remove.textContent = "Silinemedi";
+        return;
+      }
+      threads.delete(key);
+      if (key === activeThread) openThread(null);
+      renderThreads();
+    };
+    row.append(open, remove);
+    list.append(row);
+  }
+}
+
+byId("new-chat").onclick = () => openThread(null);
+const standard = { name: "Robo Minik", color: "0", size: "1" };
+let profile = readLocal("robo.profile") || standard;
+const nickname = byId("nickname");
+const color = byId("color");
+const size = byId("size");
+const previewImage = document.querySelector(".preview img");
+
+function previewProfile(value) {
+  nickname.value = value.name;
+  color.value = value.color;
+  size.value = value.size;
+  updatePreview();
+}
+
+function updatePreview() {
+  previewImage.style.filter = "hue-rotate(" + color.value + "deg)";
+  previewImage.style.transform = "scale(" + size.value + ")";
+}
+
+function applyProfile() {
+  robotName = profile.name;
+  byId("robot-title").textContent = robotName;
+  byId("chat-title").textContent = robotName + " ile sohbet";
+  mascot.setAttribute("aria-label", robotName);
+  for (const label of document.querySelectorAll(".reply strong")) label.textContent = robotName;
+  for (const image of [pose, document.querySelector(".avatar img")]) {
+    image.style.filter = "hue-rotate(" + profile.color + "deg)";
+  }
+  mascot.style.width = "min(66cqw, " + 61 * Number(profile.size) + "cqh, 550px)";
+  measureStage();
+}
+
+byId("appearance").oninput = updatePreview;
+byId("defaults").onclick = () => previewProfile(standard);
+byId("appearance").onsubmit = event => {
+  event.preventDefault();
+  profile = { name: nickname.value.trim() || standard.name, color: color.value, size: size.value };
+  applyProfile();
+  saveLocal("robo.profile", profile);
+  byId("customize").close();
+};
+applyProfile();
+
+for (const trigger of document.querySelectorAll("[data-page]")) {
+  trigger.onclick = () => {
+    held.clear();
+    const page = byId(trigger.dataset.page);
+    if (page.id === "archive") renderThreads();
+    if (page.id === "customize") previewProfile(profile);
+    page.showModal();
+  };
+}
+for (const close of document.querySelectorAll(".close")) {
+  close.onclick = () => close.closest("dialog").close();
+}
+
+const mapPanel = byId("location-panel");
+const mapResult = byId("map-result");
+const mapFrame = mapResult.querySelector("iframe");
+const locate = byId("locate");
+const locationStatus = byId("location-status");
+const shareStatus = byId("share-status");
+let locationRequest = 0;
+let mapLink = "";
+
+function clearMap() {
+  locationRequest++;
+  mapResult.hidden = true;
+  mapFrame.removeAttribute("src");
+  for (const id of ["open-map", "whatsapp", "mail"]) byId(id).removeAttribute("href");
+  mapLink = "";
+  shareStatus.textContent = "";
+  locationStatus.textContent = "";
+  locate.disabled = false;
+}
+
+mapPanel.addEventListener("close", clearMap);
+locate.onclick = () => {
+  clearMap();
+  if (!navigator.geolocation) {
+    locationStatus.textContent = "Bu tarayıcıda konum kullanılamıyor.";
+    return;
+  }
+  const request = locationRequest;
+  locate.disabled = true;
+  locationStatus.textContent = "Konum aranıyor…";
+  navigator.geolocation.getCurrentPosition(({ coords }) => {
+    if (request !== locationRequest) return;
+    locate.disabled = false;
+    const { latitude, longitude, accuracy } = coords;
+    const point = latitude.toFixed(6) + "," + longitude.toFixed(6);
+    const radius = Math.max(.003, accuracy / 75000);
+    const box = [longitude - radius, latitude - radius, longitude + radius, latitude + radius];
+    mapFrame.src = "https://www.openstreetmap.org/export/embed.html?" +
+      new URLSearchParams({ bbox: box.join(","), layer: "mapnik", marker: point });
+    mapLink = "https://www.google.com/maps/search/?api=1&query=" + point;
+    byId("open-map").href = mapLink;
+    const text = encodeURIComponent("Konumum " + mapLink);
+    byId("whatsapp").href = "https://wa.me/?text=" + text;
+    byId("mail").href = "mailto:?subject=Konumum&body=" + text;
+    byId("native-share").hidden = !navigator.share;
+    locationStatus.textContent = "Tahmini doğruluk ±" + Math.ceil(accuracy) + " m";
+    mapResult.hidden = false;
+  }, error => {
+    if (request !== locationRequest) return;
+    locate.disabled = false;
+    locationStatus.textContent = error.code === 1
+      ? "Konum izni kapalı. Tarayıcının site ayarlarından konuma izin verip tekrar dene."
+      : "Konum alınamadı. Cihazının konum ayarlarını kontrol edip tekrar dene.";
+  }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+};
+
+byId("copy-link").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(mapLink);
+    shareStatus.textContent = "Bağlantı kopyalandı.";
+  } catch {
+    shareStatus.textContent = "Kopyalamak için Haritada aç bağlantısına basılı tut.";
+  }
+};
+byId("native-share").onclick = async () => {
+  try {
+    await navigator.share({ title: "Konumum", url: mapLink });
+  } catch (error) {
+    if (error.name !== "AbortError") shareStatus.textContent = "Paylaşım açılamadı. Bağlantıyı kopyalayabilirsin.";
+  }
+};
+

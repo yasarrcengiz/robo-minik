@@ -25,7 +25,7 @@ def response(start_response, status, content, content_type):
         ("Content-Length", str(len(content))),
         ("Cache-Control", "no-store"),
         ("X-Content-Type-Options", "nosniff"),
-        ("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'"),
+        ("Content-Security-Policy", "default-src 'self'; frame-src https://www.openstreetmap.org; frame-ancestors 'none'; base-uri 'none'"),
     ])
     return [content]
 

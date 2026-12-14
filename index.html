@@ -35,6 +35,11 @@
       <header class="chat-head"><span class="avatar" aria-hidden="true"><img src="/robot.png" alt=""></span>
         <div><h2 id="chat-title">Robo Minik ile sohbet</h2><p>EVREN destekli eğitim asistanı</p></div>
       </header>
+      <nav class="tools" aria-label="Robo Minik menüsü">
+        <button data-page="archive">Sohbetler</button>
+        <button data-page="location-panel">Konumum</button>
+        <button data-page="customize">Robotum</button>
+      </nav>
       <div id="messages" role="log" aria-label="Sohbet mesajları" tabindex="0">
         <p class="reply"><strong>Robo Minik</strong><span>Merhaba! Bugün neyi merak ediyorsun?</span></p>
       </div>
@@ -51,5 +56,44 @@
       <footer>Mesajların EVREN’e gönderilir. Kişisel bilgi paylaşma.</footer>
     </section>
   </main>
+  <dialog id="archive" aria-labelledby="archive-title">
+    <header><h2 id="archive-title">Sohbetlerim</h2><button class="close" aria-label="Kapat">×</button></header>
+    <button id="new-chat">+ Yeni sohbet</button>
+    <p>Yanıtlanan sohbetler bu tarayıcıda saklanır. Bu cihazı kullananlar geçmişi görebilir.</p>
+    <div id="threads"></div>
+  </dialog>
+  <dialog id="location-panel" aria-labelledby="location-title">
+    <header><h2 id="location-title">Konumum</h2><button class="close" aria-label="Kapat">×</button></header>
+    <p>İzin verdiğinde konumun haritada gösterilmek üzere OpenStreetMap’e iletilir. Yalnızca güvendiğin kişilerle paylaş.</p>
+    <button id="locate">Konumumu bul</button>
+    <p id="location-status" role="status"></p>
+    <section id="map-result" hidden>
+      <iframe title="Konum haritası" referrerpolicy="no-referrer"></iframe>
+      <a id="open-map" target="_blank" rel="noreferrer">Haritada aç ↗</a>
+      <h3>Konumumu paylaş</h3>
+      <div class="share">
+        <a id="whatsapp" target="_blank" rel="noreferrer">WhatsApp</a>
+        <a id="mail">E-posta</a>
+        <button id="copy-link">Bağlantıyı kopyala</button>
+        <button id="native-share" hidden>Diğer uygulamalar</button>
+      </div>
+      <p id="share-status" role="status"></p>
+    </section>
+  </dialog>
+  <dialog id="customize" aria-labelledby="custom-title">
+    <header><h2 id="custom-title">Robotumu kişiselleştir</h2><button class="close" aria-label="Kapat">×</button></header>
+    <div class="preview"><img src="/robot.png" alt="Robot önizlemesi"></div>
+    <form id="appearance">
+      <label for="nickname">Robotun görünen adı</label>
+      <input id="nickname" maxlength="22" required autocomplete="off">
+      <label for="color">Robot rengi</label>
+      <select id="color"><option value="0">Orman yeşili</option><option value="90">Okyanus mavisi</option><option value="155">Mor</option><option value="220">Pembe</option><option value="285">Gün batımı</option></select>
+      <label for="size">Robot boyutu</label>
+      <select id="size"><option value="0.72">Minik</option><option value="1">Normal</option><option value="1.16">Büyük</option></select>
+      <button type="submit">Kaydet</button>
+      <button type="button" id="defaults">İlk görünüme dön</button>
+    </form>
+  </dialog>
+  <div id="save-warning" role="alert" hidden>Tarayıcıya kaydedilemedi. Cihazın depolama ayarlarını kontrol et.</div>
 </body>
 </html>
