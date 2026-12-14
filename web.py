@@ -1,6 +1,9 @@
 """Robo Minik's web entry point for Render."""
 
-import hmac
+import accounts
+import psycopg
+from http import HTTPStatus
+from http.cookies import CookieError
 import json
 import os
 from pathlib import Path
@@ -24,31 +27,23 @@ FILES = {
 slots = BoundedSemaphore(2)
 
 
-def response(start_response, status, content, content_type):
+def response(start_response, status, content, content_type, cookie=None):
     start_response(status, [
         ("Content-Type", content_type),
         ("Content-Length", str(len(content))),
         ("Cache-Control", "no-store"),
         ("X-Content-Type-Options", "nosniff"),
         ("Content-Security-Policy", "default-src 'self'; frame-src https://www.openstreetmap.org; frame-ancestors 'none'; base-uri 'none'"),
-    ])
+    ] + ([("Set-Cookie", cookie)] if cookie else []))
     return [content]
 
 
-def json_response(start_response, http_status, **content):
+def json_response(start_response, http_status, cookie=None, **content):
     return response(start_response, http_status, json.dumps(content, ensure_ascii=False).encode("utf-8"),
-                    "application/json; charset=utf-8")
+                    "application/json; charset=utf-8", cookie)
 
 
 def chat(environ, start_response):
-    expected = os.getenv("ROBO_ACCESS_CODE", "").encode("utf-8")
-    if not expected and os.getenv("RENDER") == "true":
-        return json_response(start_response, "503 Service Unavailable", error="Sohbet erişimi henüz ayarlanmamış.")
-    received = environ.get("HTTP_X_ROBO_ACCESS_CODE", "").encode("latin-1")
-    if expected and not hmac.compare_digest(expected, received):
-        return json_response(start_response, "403 Forbidden", error="Erişim kodunu kontrol edin.")
-    if environ["PATH_INFO"] == "/api/check-access":
-        return json_response(start_response, "200 OK", verified=True)
     if environ.get("CONTENT_TYPE", "").split(";")[0].strip().lower() != "application/json":
         return json_response(start_response, "415 Unsupported Media Type", error="Mesaj biçimi geçersiz.")
 
@@ -80,20 +75,38 @@ def chat(environ, start_response):
 def app(environ, start_response):
     path = environ["PATH_INFO"]
     method = environ["REQUEST_METHOD"]
-    if path in {"/api/chat", "/api/check-access"} and method == "POST":
-        return chat(environ, start_response)
+    host = os.getenv("RENDER_EXTERNAL_HOSTNAME") or "robo-minik.onrender.com"
+    if path.startswith("/api/") and method == "POST":
+        if (environ.get("HTTP_ORIGIN") != "https://" + host or
+                environ.get("CONTENT_TYPE", "").split(";")[0] != "application/json"):
+            return json_response(start_response, "403 Forbidden", error="Geçersiz istek.")
+        try:
+            data = {}
+            if path != "/api/chat":
+                size = int(environ.get("CONTENT_LENGTH") or 0)
+                if not 0 < size <= 4096:
+                    raise ValueError
+                data = json.loads(environ["wsgi.input"].read(size))
+                if not isinstance(data, dict) or any(not isinstance(v,str) or len(v)>256 or "\x00" in v for v in data.values()):
+                    raise ValueError
+            status, result, cookie = accounts.dispatch(environ, data)
+        except (CookieError, ValueError, RecursionError):
+            return json_response(start_response, "400 Bad Request", error="Geçersiz bilgiler.")
+        except (OSError, psycopg.Error):
+            return json_response(start_response, "503 Service Unavailable", error="Hesap hizmeti şu an kullanılamıyor. Biraz sonra tekrar dene.")
+        if path == "/api/chat" and status == 200:
+            return chat(environ, start_response)
+        return json_response(start_response, f"{status} {HTTPStatus(status).phrase}", cookie, **result)
     if path == "/health" and method == "GET":
-        return json_response(start_response, "200 OK", status="ok")
-    if path == "/api/config" and method == "GET":
-        return json_response(start_response, "200 OK", accessCode=bool(os.getenv("ROBO_ACCESS_CODE")))
+        try:
+            accounts.setup()
+        except (OSError, psycopg.Error):
+            return json_response(start_response, "503 Service Unavailable", status="not ready")
+        return json_response(start_response, "200 OK", status="ok", version="accounts-1")
     if method == "GET" and path in FILES:
         filename, content_type = FILES[path]
         return response(start_response, "200 OK", (ROOT / filename).read_bytes(), content_type)
     return json_response(start_response, "404 Not Found", error="Sayfa bulunamadı.")
 
 
-if __name__ == "__main__":
-    from wsgiref.simple_server import make_server
 
-    with make_server("127.0.0.1", int(os.getenv("PORT", "8000")), app) as server:
-        server.serve_forever()

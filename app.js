@@ -1,8 +1,6 @@
 const form = document.querySelector("#chat-form");
 const messages = document.querySelector("#messages");
 const question = document.querySelector("#question");
-const access = document.querySelector("#access");
-const accessField = document.querySelector("#access-field");
 const button = document.querySelector("#send");
 const status = document.querySelector("#status");
 const byId = id => document.getElementById(id);
@@ -37,23 +35,10 @@ if ("serviceWorker" in navigator) {
     console.warn("Çevrimdışı açılış bu tarayıcıda kullanılamıyor.");
   });
 }
-const threadPrefix = "robo.private.";
-const vaultId = "robo.vault.v1";
-const vault = byId("vault");
+let threadPrefix;
 const archiveButton = document.querySelector('[data-page="archive"]');
 let session = null;
-let unlockAttempt = 0;
-let idleTimer;
-let requestedArchive = false;
 const encoder = new TextEncoder();
-
-async function deriveKey(password, salt, exportable = false) {
-  const material = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveKey"]);
-  return crypto.subtle.deriveKey(
-    { name: "PBKDF2", salt: new Uint8Array(salt), iterations: 600000, hash: "SHA-256" },
-    material, { name: "AES-GCM", length: 256 }, exportable, ["encrypt", "decrypt"]
-  );
-}
 
 async function seal(key, id, value) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -74,93 +59,6 @@ async function unseal(key, id, record) {
   );
   return JSON.parse(new TextDecoder().decode(plain));
 }
-
-// Early vaults used the password-derived key directly for every thread.
-// On rotation protect that same key with a new password in one atomic write.
-async function openVaultKey(password, record, exportable = false) {
-  const wrappingKey = await deriveKey(password, record.salt, exportable);
-  const payload = await unseal(wrappingKey, vaultId, record);
-  if (payload === "Robo Minik") return wrappingKey;
-  if (payload?.version !== 2 || !Array.isArray(payload.key) || payload.key.length !== 32) throw new Error();
-  return crypto.subtle.importKey("raw", new Uint8Array(payload.key), "AES-GCM", exportable, ["encrypt", "decrypt"]);
-}
-
-async function protectVaultKey(key, password) {
-  const salt = [...crypto.getRandomValues(new Uint8Array(16))];
-  const wrappingKey = await deriveKey(password, salt);
-  const bytes = new Uint8Array(await crypto.subtle.exportKey("raw", key));
-  const record = { salt, ...await seal(wrappingKey, vaultId, { version: 2, key: [...bytes] }) };
-  const restored = await openVaultKey(password, record);
-  const proof = await seal(key, vaultId, "verify");
-  if (await unseal(restored, vaultId, proof) !== "verify") throw new Error();
-  return JSON.stringify(record);
-}
-
-const passwordPanel = byId("password-panel");
-const passwordForm = byId("password-form");
-const passwordError = byId("password-error");
-const savePassword = byId("save-password");
-let passwordAttempt = 0;
-function resetPasswordForm() {
-  passwordAttempt++;
-  passwordForm.reset();
-  passwordError.textContent = "";
-  savePassword.disabled = false;
-}
-passwordPanel.addEventListener("close", resetPasswordForm);
-byId("change-password").onclick = () => {
-  if (!session) return;
-  resetPasswordForm();
-  byId("password-notice").textContent = "";
-  passwordPanel.showModal();
-  byId("current-password").focus();
-};
-passwordForm.onsubmit = async event => {
-  event.preventDefault();
-  if (!session || savePassword.disabled) return;
-  const owner = session;
-  const attempt = ++passwordAttempt;
-  const active = () => owner === session && passwordPanel.open && passwordAttempt === attempt;
-  const current = byId("current-password").value;
-  const next = byId("new-password").value;
-  if (next.trim().length < byId("new-password").minLength) {
-    passwordError.textContent = "Yeni parola en az 6 karakter olmalı.";
-    return;
-  }
-  if (next !== byId("confirm-password").value) {
-    passwordError.textContent = "Yeni parolalar eşleşmiyor.";
-    return;
-  }
-  if (current === next) {
-    passwordError.textContent = "Yeni parolan mevcut parolandan farklı olmalı.";
-    return;
-  }
-  savePassword.disabled = true;
-  passwordError.textContent = "Parola kontrol ediliyor…";
-  try {
-    if (localStorage.getItem(vaultId) !== owner.record) return lockChat();
-    let key;
-    try {
-      key = await openVaultKey(current, JSON.parse(owner.record), true);
-    } catch (problem) {
-      if (problem.name !== "OperationError") throw problem;
-      if (active()) passwordError.textContent = "Mevcut parola yanlış.";
-      return;
-    }
-    if (!active()) return;
-    const replacement = await protectVaultKey(key, next);
-    if (!active()) return;
-    if (localStorage.getItem(vaultId) !== owner.record) return lockChat();
-    localStorage.setItem(vaultId, replacement);
-    owner.record = replacement;
-    byId("password-notice").textContent = "Parolan değiştirildi. Sohbet geçmişin korundu.";
-    passwordPanel.close();
-  } catch {
-    if (active()) passwordError.textContent = "Parola değiştirilemedi. Tarayıcının kayıt iznini ve boş alanını kontrol et.";
-  } finally {
-    if (active()) savePassword.disabled = false;
-  }
-};
 
 const mobileChat = matchMedia("(max-width: 720px), (pointer: coarse) and (max-height: 540px)");
 const page = document.body;
@@ -188,169 +86,350 @@ function enterChat() {
 }
 byId("to-stage").onclick = () => page.classList.remove("chat-open");
 byId("resume").onclick = enterChat;
-byId("stage-lock").onclick = byId("chat-lock").onclick = lockChat;
-question.addEventListener("input", sizeComposer);
-window.addEventListener("resize", fitChat);
-window.visualViewport?.addEventListener("resize", fitChat);
-window.visualViewport?.addEventListener("scroll", fitChat);
+const campus = document.querySelector(".campus");
+const home = byId("home");
+const loginForm = byId("account-form");
+const loginError = byId("login-error");
+const submitAccount = byId("account-submit");
+let mode = "register";
+let generation = 0;
+const channel = typeof BroadcastChannel === "function" ? new BroadcastChannel("robo-account") : null;
+async function api(action, data = {}) {
+  const response = await fetch("/api/" + action, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data)
+  });
+  const value = await response.json();
+  if (!response.ok) throw new Error(value.error || "İşlem tamamlanamadı.");
+  return value;
+}
 
-function lockChat() {
-  page.classList.remove("session-open", "chat-open", "compact");
-  form.classList.remove("access-ok");
-  question.style.height = "";
+function choose(next) {
+  mode = next;
+  const signup = mode === "register", reset = mode === "reset";
+  byId("register").setAttribute("aria-pressed", String(signup));
+  byId("login").setAttribute("aria-pressed", String(mode === "login"));
+  byId("home-title").textContent = signup ? "Hesabını oluştur" : reset ? "Şifreni yenile" : "Tekrar hoş geldin";
+  byId("home-hint").textContent = signup ? "Adın ve soyadın öğretmeninin kayıt listesinde görünür. Giriş için kullanıcı adını kullan."
+    : reset ? "Kayıt olurken aldığın kişisel kurtarma kodunu gir. Sınıf kodu burada geçmez." : "Kayıtlı hesabınla devam et.";
+  byId("person-fields").hidden = !signup;
+  for (const input of byId("person-fields").querySelectorAll("input")) input.disabled = !signup;
+  byId("code-wrap").hidden = mode === "login";
+  byId("invite").required = mode !== "login";
+  byId("pass").autocomplete = mode === "login" ? "current-password" : "new-password";
+  byId("pass-label").textContent = reset ? "Yeni şifre" : "Şifre";
+  byId("code-label").textContent = reset ? "Kişisel kurtarma kodu" : "Güvenlik kodu";
+  byId("invite").placeholder = reset ? "Kurtarma kodun" : "Öğretmeninin verdiği kod";
+  byId("pass").value = byId("invite").value = loginError.textContent = "";
+  submitAccount.textContent = signup ? "Hesabımı oluştur" : reset ? "Şifreyi yenile" : "Giriş yap";
+  byId("forgot").hidden = mode !== "login";
+}
+for (const id of ["register", "login", "forgot"]) {
+  byId(id).onclick = () => choose(id === "forgot" ? "reset" : id);
+}
+
+function clearAccount() {
+  generation++;
   session = null;
-  passwordPanel.close();
-  resetPasswordForm();
-  byId("password-notice").textContent = "";
-  clearTimeout(idleTimer);
-  unlockAttempt++;
-  vault.close();
-  byId("unlock").reset();
-  byId("archive").close();
-  byId("threads").replaceChildren();
+  for (const d of document.querySelectorAll("dialog[open]")) d.close();
+  for (const f of document.forms) f.reset();
+  page.classList.remove("chat-open","session-open","compact");
+  campus.hidden = true;
+  home.hidden = false;
   threads.clear();
   history = [];
   activeThread = null;
+  byId("threads").replaceChildren();
   messages.replaceChildren();
-  appendMessage(robotName, "Sohbet kilitli. Başlamak için özel sohbeti aç.", "reply");
-  access.value = question.value = status.textContent = "";
+  for (const id of ["password-notice","password-error","recovery-value","who","status"]) byId(id).textContent = "";
   button.disabled = question.disabled = true;
   archiveButton.disabled = false;
-  byId("privacy").textContent = "Özel sohbeti aç";
+  profile = standard;
+  applyProfile();
+  choose("login");
 }
-
-function resetIdle() {
-  if (!session) return;
-  clearTimeout(idleTimer);
-  idleTimer = setTimeout(lockChat, 180000);
-}
-for (const event of ["pointerdown", "keydown", "input"]) document.addEventListener(event, resetIdle);
-window.addEventListener("pagehide", lockChat);
-document.addEventListener("visibilitychange", () => {
-  if (document.hidden && (session || vault.open)) lockChat();
-});
-window.addEventListener("storage", event => {
-  if (event.key === vaultId || event.key === null) lockChat();
-});
-
-function requestUnlock(archive) {
-  requestedArchive = archive;
-  const create = !readLocal(vaultId);
-  byId("unlock").reset();
-  byId("unlock-error").textContent = "";
-  byId("instructions").textContent = create
-    ? "Bu tarayıcı için en az 6 karakterli kişisel bir parola oluştur. Varsa eski sohbetler bu parolayla korunacak. Parolanı unutursan geçmiş kurtarılamaz."
-    : "Bu cihazda oluşturduğun kişisel parolayı gir. Sohbet arka plana geçince veya 3 dakika işlem yapılmayınca kilitlenir.";
-  byId("confirm-label").hidden = byId("repeat-secret").hidden = !create;
-  byId("repeat-secret").required = create;
-  let legacy = false;
-  try {
-    legacy = create && Object.keys(localStorage).some(id => id.startsWith("robo.chat."));
-  } catch {
-    byId("unlock-error").textContent = "Tarayıcıda kayıt izni gerekli.";
+async function startAccount(account) {
+  const pending = ++generation;
+  const raw = Uint8Array.from(account.key.match(/../g), pair => parseInt(pair,16));
+  const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt","decrypt"]);
+  const prefix = "robo.account." + account.id + ".";
+  const loaded = new Map();
+  let failed = false;
+  for (const id of Object.keys(localStorage)) {
+    if (!id.startsWith(prefix)) continue;
+    try { loaded.set(id, await unseal(key,id,readLocal(id))); } catch { failed = true; }
   }
-  byId("legacy-label").hidden = !legacy;
-  byId("legacy-code").required = legacy;
-  byId("unlock-button").disabled = false;
-  byId("unlock-button").textContent = create ? "Parola oluştur" : "Kilidi aç";
-  vault.showModal();
-  byId("secret").focus();
+  if (pending !== generation) return;
+  threadPrefix = prefix;
+  session = { id: account.id, key };
+  threads.clear();
+  for (const [id,item] of loaded) threads.set(id,item);
+  profile = readLocal("robo.profile." + session.id) || standard;
+  applyProfile();
+  loginForm.reset();
+  home.hidden = true;
+  campus.hidden = false;
+  byId("who").textContent = account.name + (account.demo ? " · EVREN ayarı gerekli" : " · EVREN’e kişisel bilgi gönderme");
+  question.disabled = button.disabled = false;
+  enterChat();
+  openThread(null);
+  if (failed) status.textContent = "Bazı sohbetler açılamadı. Kayıtlar silinmedi.";
+  if (account.recovery) {
+    byId("recovery-value").textContent = account.recovery;
+    byId("recovery").showModal();
+  }
 }
-vault.addEventListener("close", () => {
-  unlockAttempt++;
-  byId("unlock").reset();
-});
-byId("privacy").onclick = () => session ? lockChat() : requestUnlock(false);
-
-byId("unlock").onsubmit = async event => {
+byId("recovery").oncancel = event => event.preventDefault();
+byId("recovery-done").onclick = () => {
+  byId("recovery-value").textContent = "";
+  byId("recovery").close();
+};
+loginForm.onsubmit = async event => {
   event.preventDefault();
-  const attempt = ++unlockAttempt;
-  const error = byId("unlock-error");
-  const password = byId("secret").value;
-  const create = byId("repeat-secret").required;
-  if (create && (password.trim().length < byId("secret").minLength || password !== byId("repeat-secret").value)) {
-    error.textContent = "En az 6 karakterli aynı parolayı iki kutuya da yaz.";
-    return;
-  }
-  byId("unlock-button").disabled = true;
-  error.textContent = "Açılıyor…";
+  if (submitAccount.disabled) return;
+  submitAccount.disabled = true;
+  loginError.textContent = "";
   try {
-    if (byId("legacy-code").required) {
-      const response = await fetch("/api/check-access", {
-        method: "POST", headers: { "X-Robo-Access-Code": byId("legacy-code").value.trim() },
-      });
-      if (!response.ok || !(await response.json()).verified) {
-        error.textContent = "Eski kayıtlar için erişim kodu doğrulanamadı.";
-        return;
-      }
+    const details = {name: byId("username").value, password: byId("pass").value, code: byId("invite").value};
+    if (mode === "register") {
+      details.first_name = byId("first-name").value;
+      details.last_name = byId("last-name").value;
     }
-    let record = localStorage.getItem(vaultId);
-    const stored = JSON.parse(record);
-    const salt = stored?.salt || [...crypto.getRandomValues(new Uint8Array(16))];
-    const key = stored ? await openVaultKey(password, stored) : await deriveKey(password, salt);
-    if (attempt !== unlockAttempt || !vault.open) return;
-    if (!stored) {
-      if (!create || localStorage.getItem(vaultId)) throw new Error();
-      const check = await seal(key, vaultId, "Robo Minik");
-      if (attempt !== unlockAttempt || !vault.open || localStorage.getItem(vaultId)) return;
-      record = JSON.stringify({ salt, ...check });
-      localStorage.setItem(vaultId, record);
-    }
-    const loaded = new Map();
-    for (const id of Object.keys(localStorage)) {
-      if (attempt !== unlockAttempt || !vault.open) return;
-      if (id.startsWith("robo.chat.")) {
-        const raw = localStorage.getItem(id);
-        const old = JSON.parse(raw);
-        const next = threadPrefix + id.slice("robo.chat.".length);
-        const encrypted = await seal(key, next, old);
-        if (attempt !== unlockAttempt || !vault.open) return;
-        if (!localStorage.getItem(next)) localStorage.setItem(next, JSON.stringify(encrypted));
-        const migrated = await unseal(key, next, readLocal(next));
-        if (JSON.stringify(migrated) !== JSON.stringify(old)) throw new Error();
-        if (localStorage.getItem(id) === raw) localStorage.removeItem(id);
-        loaded.set(next, migrated);
-      } else if (id.startsWith(threadPrefix)) {
-        loaded.set(id, await unseal(key, id, readLocal(id)));
-      }
-    }
-    if (attempt !== unlockAttempt || !vault.open) return;
-    for (const [id, thread] of loaded) threads.set(id, thread);
-    if (localStorage.getItem(vaultId) !== record) return lockChat();
-    session = { key, record };
-    vault.close();
-    resetIdle();
-    button.disabled = question.disabled = false;
-    byId("privacy").textContent = "Sohbeti kilitle";
-    enterChat();
-    openThread(null);
-    if (requestedArchive) {
-      renderThreads();
-      byId("archive").showModal();
-    }
-  } catch (problem) {
-    if (attempt !== unlockAttempt) return;
-    error.textContent = problem.name === "OperationError"
-      ? "Parola yanlış veya kayıt açılamadı."
-      : "Geçmiş açılamadı. Tarayıcının depolama iznini ve boş alanı kontrol et.";
+    const account = await api(mode, details);
+    channel?.postMessage("changed");
+    await startAccount(account);
+  } catch (error) {
+    loginError.textContent = error.message;
   } finally {
-    byId("unlock-button").disabled = false;
+    submitAccount.disabled = false;
   }
 };
+async function logout() {
+  clearAccount();
+  submitAccount.disabled = true;
+  try {
+    await api("logout");
+    channel?.postMessage("changed");
+  } catch {
+    loginError.textContent = "Çıkış doğrulanamadı. Bağlantını kontrol edip sayfayı yenile ve tekrar çıkış yap.";
+  } finally { submitAccount.disabled = false; }
+}
+byId("stage-lock").onclick = byId("chat-lock").onclick = logout;
+if (channel) channel.onmessage = () => clearAccount();
+window.addEventListener("pageshow", event => { if (event.persisted) location.reload(); });
+async function restore() {
+  try {
+    const account = await api("session");
+    if (!account.guest) await startAccount(account);
+  } catch { loginError.textContent = "Oturum açılamadı. Bağlantını ve tarayıcı depolama iznini kontrol et."; }
+  finally { submitAccount.disabled = false; }
+}
+
+const vaultId = "robo.vault.v1";
+async function deriveKey(password, salt, exportable = false) {
+  const material = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt: new Uint8Array(salt), iterations: 600000, hash: "SHA-256" },
+    material, { name: "AES-GCM", length: 256 }, exportable, ["encrypt", "decrypt"]
+  );
+}
+
+
+async function openVaultKey(password, record, exportable = false) {
+  const wrappingKey = await deriveKey(password, record.salt, exportable);
+  const payload = await unseal(wrappingKey, vaultId, record);
+  if (payload === "Robo Minik") return wrappingKey;
+  if (payload?.version !== 2 || !Array.isArray(payload.key) || payload.key.length !== 32) throw new Error();
+  return crypto.subtle.importKey("raw", new Uint8Array(payload.key), "AES-GCM", exportable, ["encrypt", "decrypt"]);
+}
+
+
+const legacyDialog = byId("legacy-dialog");
+byId("legacy-open").onclick = () => {
+  byId("legacy-form").reset();
+  byId("legacy-error").textContent = "";
+  legacyDialog.showModal();
+};
+legacyDialog.onclose = () => byId("legacy-form").reset();
+byId("legacy-form").onsubmit = async event => {
+  event.preventDefault();
+  const owner = session;
+  const submit = byId("legacy-submit");
+  if (!owner || submit.disabled) return;
+  submit.disabled = true;
+  const active = () => owner === session && legacyDialog.open;
+  const errorBox = byId("legacy-error");
+  errorBox.textContent = "Eski sohbetlerin kontrol ediliyor…";
+  try {
+    const key = await openVaultKey(byId("legacy-password").value, readLocal(vaultId));
+    let count = 0;
+    for (const oldId of Object.keys(localStorage)) {
+      if (!oldId.startsWith("robo.private.")) continue;
+      const thread = await unseal(key, oldId, readLocal(oldId));
+      if (!active()) return;
+      const next = threadPrefix + "import." + oldId.slice("robo.private.".length);
+      if (localStorage.getItem(next)) continue;
+      const encrypted = await seal(owner.key, next, thread);
+      if (!active()) return;
+      localStorage.setItem(next, JSON.stringify(encrypted));
+      threads.set(next, thread);
+      count++;
+    }
+    if (!active()) return;
+    byId("password-notice").textContent = count ? count + " sohbet aktarıldı." : "Yeni aktarılacak sohbet yok.";
+    renderThreads();
+    legacyDialog.close();
+  } catch (error) {
+    if (active()) errorBox.textContent = error.name === "OperationError" ? "Eski parola yanlış veya sohbet açılamadı." : "Aktarım tamamlanamadı. Eski kayıtlar korunuyor.";
+  } finally { submit.disabled = false; }
+};
+
+const admin = byId("admin");
+let adminTimer;
+let adminAttempt = 0;
+const studentDialog = byId("student-dialog");
+const studentForm = byId("student-form");
+let selectedStudent = null;
+function clearStudent() {
+  selectedStudent = null;
+  studentForm.reset();
+  byId("student-error").textContent = byId("student-name").textContent = "";
+}
+studentDialog.onclose = clearStudent;
+function editStudent(item, fullName) {
+  clearStudent();
+  selectedStudent = item;
+  byId("student-name").textContent = fullName ? fullName + " (@" + item.name + ")" : "@" + item.name;
+  byId("admin-notice").textContent = "";
+  studentDialog.showModal();
+  byId("student-check").focus();
+}
+studentForm.onsubmit = async event => {
+  event.preventDefault();
+  const item = selectedStudent;
+  const save = byId("student-save");
+  const errorBox = byId("student-error");
+  if (!item || save.disabled || !admin.open) return;
+  const password = byId("student-new").value;
+  const confirm = byId("student-repeat").value;
+  if (password !== confirm) {
+    errorBox.textContent = "Yeni şifreler eşleşmiyor.";
+    return;
+  }
+  save.disabled = true;
+  errorBox.textContent = "";
+  try {
+    await api("student-password", {name:item.name, code:byId("student-check").value.trim(), password, confirm});
+    if (!admin.open || selectedStudent !== item) return;
+    studentDialog.close();
+    byId("admin-notice").textContent = "@" + item.name + " için şifre değiştirildi. Öğrenci yeni şifresiyle giriş yapabilir.";
+    admin.scrollTop = 0;
+  } catch (error) {
+    if (selectedStudent === item) errorBox.textContent = error.message;
+  } finally { save.disabled = false; }
+};
+function clearRoster() {
+  studentDialog.close();
+  clearStudent();
+  adminAttempt++;
+  clearTimeout(adminTimer);
+  byId("admin-change").reset();
+  byId("admin-settings").open = false;
+  byId("admin-notice").textContent = byId("admin-change-error").textContent = "";
+  byId("admin-form").reset();
+  byId("admin-form").hidden = false;
+  byId("roster").hidden = true;
+  byId("admin-error").textContent = byId("count").textContent = "";
+  byId("rows").replaceChildren();
+}
+byId("admin-open").onclick = () => { clearRoster(); admin.showModal(); };
+admin.onclose = clearRoster;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && admin.open) admin.close();
+});
+byId("admin-form").onsubmit = async event => {
+  event.preventDefault();
+  const attempt = ++adminAttempt;
+  const code = byId("admin-code").value.trim();
+  byId("admin-code").value = "";
+  try {
+    const {users} = await api("admin", {code});
+    if (attempt !== adminAttempt || !admin.open) return;
+    byId("admin-notice").textContent = "";
+    byId("admin-form").hidden = true;
+    byId("roster").hidden = false;
+    byId("count").textContent = users.length + " kayıtlı kullanıcı";
+    for (const item of users) {
+      const row = byId("rows").insertRow();
+      const fullName = [item.first_name,item.last_name].filter(Boolean).join(" ");
+      row.insertCell().textContent = fullName || "Belirtilmedi";
+      row.insertCell().textContent = item.name;
+      row.insertCell().textContent = new Date(item.created * 1000).toLocaleDateString("tr-TR");
+      const edit = document.createElement("button");
+      edit.textContent = "Şifreyi değiştir";
+      edit.setAttribute("aria-label", item.name + " için şifreyi değiştir");
+      edit.onclick = () => editStudent(item,fullName);
+      row.insertCell().append(edit);
+    }
+    adminTimer = setTimeout(() => admin.close(), 180000);
+  } catch (error) { if (attempt === adminAttempt) byId("admin-error").textContent = error.message; }
+};
+
+byId("admin-change").onsubmit = async event => {
+  event.preventDefault();
+  const attempt = ++adminAttempt;
+  const save = byId("admin-save");
+  const errorBox = byId("admin-change-error");
+  const password = byId("admin-new").value;
+  const confirm = byId("admin-repeat").value;
+  if (password !== confirm) {
+    errorBox.textContent = "Yeni kodlar eşleşmiyor.";
+    return;
+  }
+  save.disabled = true;
+  errorBox.textContent = "";
+  try {
+    await api("admin-password", {code: byId("admin-old").value.trim(), password, confirm});
+    if (attempt !== adminAttempt || !admin.open) return;
+    clearRoster();
+    byId("admin-notice").textContent = "Yönetici kodu değiştirildi. Yeni kodunla giriş yap.";
+    byId("admin-code").focus();
+  } catch (error) {
+    if (attempt === adminAttempt && admin.open) errorBox.textContent = error.message;
+  } finally { save.disabled = false; }
+};
+
+const passwordPanel = byId("password-panel");
+const passwordForm = byId("password-form");
+byId("change-password").onclick = () => {
+  passwordForm.reset();
+  byId("password-error").textContent = byId("password-notice").textContent = "";
+  passwordPanel.showModal();
+};
+passwordPanel.onclose = () => passwordForm.reset();
+passwordForm.onsubmit = async event => {
+  event.preventDefault();
+  const owner = session;
+  const password = byId("new-password").value;
+  const errorBox = byId("password-error");
+  if (password !== byId("confirm-password").value) {
+    errorBox.textContent = "Yeni şifreler eşleşmiyor.";
+    return;
+  }
+  byId("save-password").disabled = true;
+  try {
+    await api("password", {id: owner.id, current: byId("current-password").value, password});
+    if (session !== owner) return;
+    channel?.postMessage("changed");
+    passwordPanel.close();
+    byId("password-notice").textContent = "Şifren değiştirildi. Geçmişin korundu.";
+  } catch (error) { errorBox.textContent = error.message; }
+  finally { byId("save-password").disabled = false; }
+};
+
 const threads = new Map();
 let activeThread = null;
 let history = [];
 let robotName = "Robo Minik";
-
-function showAccessField() {
-  form.classList.remove("access-ok");
-  accessField.hidden = false;
-  access.required = true;
-}
-
-fetch("/api/config").then(response => response.json()).then(config => {
-  if (config.accessCode) showAccessField();
-}).catch(() => {});
 
 function appendMessage(sender, text, kind) {
   const item = document.createElement("p");
@@ -379,16 +458,15 @@ form.addEventListener("submit", async event => {
   try {
     const response = await fetch("/api/chat", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-Robo-Access-Code": access.value.trim() },
+      headers: { "Content-Type": "application/json", "X-Robo-User": owner.id },
       body: JSON.stringify({ messages: [...history.slice(-8).map(message => ({
         role: message.role, content: message.content.slice(0, 8000),
       })), current] }),
     });
     const result = await response.json();
     if (session !== owner) return;
-    if (response.status === 403) showAccessField();
+    if (response.status === 401) { clearAccount(); loginError.textContent = result.error; return; }
     if (!response.ok) throw new Error(result.error);
-    if (access.value.trim()) form.classList.add("access-ok");
     appendMessage(robotName, result.answer, "reply");
     if (messages.lastElementChild.clientHeight > messages.clientHeight) {
       messages.scrollTop += messages.lastElementChild.getBoundingClientRect().top - messages.getBoundingClientRect().top - 12;
@@ -406,7 +484,7 @@ form.addEventListener("submit", async event => {
     status.textContent = "";
     button.disabled = false;
     document.querySelector('[data-page="archive"]').disabled = false;
-    if (!mobileChat.matches && page.classList.contains("chat-open") && !document.querySelector("dialog[open]") && (!access.required || access.value)) question.focus();
+    if (!mobileChat.matches && page.classList.contains("chat-open") && !document.querySelector("dialog[open]")) question.focus();
   }
 });
 
@@ -511,7 +589,7 @@ function animateRobot(now) {
 }
 
 document.addEventListener("keydown", event => {
-  if (page.classList.contains("chat-open")) return;
+  if (!session || page.classList.contains("chat-open")) return;
   if (document.querySelector("dialog[open]")) return;
   const action = keys[event.code];
   if (!action || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
@@ -594,6 +672,7 @@ function openThread(id) {
 
 function renderThreads() {
   if (!session) return;
+  byId("legacy-open").hidden = !readLocal(vaultId);
   const list = byId("threads");
   list.replaceChildren();
   if (!threads.size) list.textContent = "Henüz kayıtlı sohbetin yok.";
@@ -629,7 +708,7 @@ function renderThreads() {
 
 byId("new-chat").onclick = () => openThread(null);
 const standard = { name: "Robo Minik", color: "0", size: "1" };
-let profile = readLocal("robo.profile") || standard;
+let profile = standard;
 const nickname = byId("nickname");
 const color = byId("color");
 const size = byId("size");
@@ -666,17 +745,17 @@ byId("appearance").onsubmit = event => {
   event.preventDefault();
   profile = { name: nickname.value.trim() || standard.name, color: color.value, size: size.value };
   applyProfile();
-  saveLocal("robo.profile", profile);
+  saveLocal("robo.profile." + session.id, profile);
   byId("customize").close();
 };
 applyProfile();
-lockChat();
+restore();
 
 for (const trigger of document.querySelectorAll("[data-page]")) {
   trigger.onclick = () => {
     held.clear();
     const page = byId(trigger.dataset.page);
-    if (page.id === "archive" && !session) return requestUnlock(true);
+    if (!session) return;
     if (page.id === "archive") renderThreads();
     if (page.id === "customize") previewProfile(profile);
     page.showModal();
@@ -757,4 +836,5 @@ byId("native-share").onclick = async () => {
     if (error.name !== "AbortError") shareStatus.textContent = "Paylaşım açılamadı. Bağlantıyı kopyalayabilirsin.";
   }
 };
+
 

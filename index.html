@@ -11,11 +11,80 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <title>Robo Minik | Doğa Koleji</title>
-  <link rel="stylesheet" href="/style.css?v=chat6">
-  <script src="/app.js?v=chat6" defer></script>
+  <link rel="stylesheet" href="/style.css?v=accounts1">
+  <script src="/app.js?v=accounts1" defer></script>
 </head>
 <body>
-  <main class="campus">
+  <main id="home">
+    <header class="brandbar"><strong>Doğa Koleji</strong><button id="admin-open">Yönetici paneli</button></header>
+    <div class="welcome">
+      <section class="intro">
+        <img src="/robot.png" alt="El sallayan Robo Minik">
+        <div><h1>Robo Minik</h1><p>Birlikte keşfedelim.</p></div>
+      </section>
+      <section class="login-card" aria-label="Hesabım">
+        <div class="login-tabs"><button id="register" aria-pressed="true">Kayıt ol</button><button id="login" aria-pressed="false">Giriş yap</button></div>
+        <h2 id="home-title">Hesabını oluştur</h2>
+        <p id="home-hint">Adın ve soyadın öğretmeninin kayıt listesinde görünür. Giriş için kullanıcı adını kullan.</p>
+        <form id="account-form">
+          <div id="person-fields">
+            <label>Ad<input id="first-name" autocomplete="given-name" required maxlength="60"></label>
+            <label>Soyad<input id="last-name" autocomplete="family-name" required maxlength="60"></label>
+          </div>
+          <label>Kullanıcı adı<input id="username" autocomplete="username" required minlength="3" maxlength="24" placeholder="Örn. MeraklıKaşif"></label>
+          <label><span id="pass-label">Şifre</span><input id="pass" type="password" required minlength="6" maxlength="256" autocomplete="new-password" placeholder="En az 6 karakter"></label>
+          <label id="code-wrap"><span id="code-label">Güvenlik kodu</span><input id="invite" required type="password" maxlength="128" autocomplete="off" placeholder="Öğretmeninin verdiği kod"></label>
+          <p id="login-error" role="alert"></p>
+          <button id="account-submit" disabled>Hesabımı oluştur</button>
+        </form>
+        <button id="forgot" hidden>Şifremi unuttum</button>
+        <p class="privacy-tip">Bu cihazda oturumun açık kalır. Ortak bilgisayarda işin bitince çıkış yap.</p>
+        <button id="install-app" hidden>Uygulamayı yükle</button>
+      </section>
+    </div>
+  </main>
+  <dialog id="recovery" aria-labelledby="recovery-title">
+    <h2 id="recovery-title">Kurtarma kodunu sakla</h2>
+    <p>Şifreni unutursan bu kişisel kod gerekecek. Yalnızca şimdi gösterilir. Kimseyle paylaşma.</p>
+    <code id="recovery-value"></code>
+    <button id="recovery-done">Kaydettim, sohbete geç</button>
+  </dialog>
+  <dialog id="admin" aria-labelledby="admin-title">
+    <header><h2 id="admin-title">Yönetici paneli</h2><button class="close" aria-label="Kapat">×</button></header>
+    <p id="admin-notice" role="status"></p>
+    <form id="admin-form" autocomplete="off">
+      <label>Yönetici kodu<input type="password" required id="admin-code" autocomplete="off" maxlength="128"></label>
+      <button>Kayıtları göster</button>
+      <p id="admin-error" role="alert"></p>
+    </form>
+    <div id="roster" hidden>
+      <details id="admin-settings">
+        <summary>Yönetici kodunu değiştir</summary>
+        <form id="admin-change" autocomplete="off">
+          <label>Mevcut yönetici kodu<input id="admin-old" type="password" required maxlength="128" autocomplete="current-password"></label>
+          <label>Yeni yönetici kodu<input id="admin-new" type="password" required minlength="12" placeholder="En az 12 karakter" maxlength="128" autocomplete="new-password"></label>
+          <label>Yeni kodu tekrar yaz<input id="admin-repeat" type="password" required minlength="12" maxlength="128" autocomplete="new-password"></label>
+          <p role="alert" id="admin-change-error"></p>
+          <button id="admin-save">Kodu kaydet</button>
+        </form>
+      </details>
+      <p id="count"></p>
+      <table><thead><tr><th>Ad soyad</th><th>Kullanıcı adı</th><th>Kayıt tarihi</th><th>İşlem</th></tr></thead><tbody id="rows"></tbody></table>
+    </div>
+  </dialog>
+  <dialog id="student-dialog" aria-labelledby="student-title">
+    <header><h2 id="student-title">Öğrenci şifresini değiştir</h2><button class="close" aria-label="Kapat">×</button></header>
+    <strong id="student-name"></strong>
+    <p>Bu öğrencinin tüm oturumları kapanacak. Kayıtlı sohbetleri korunacak.</p>
+    <form id="student-form" autocomplete="off">
+      <label>Yönetici kodu<input id="student-check" type="password" required maxlength="128" autocomplete="off"></label>
+      <label>Yeni öğrenci şifresi<input id="student-new" type="password" required minlength="6" maxlength="256" placeholder="En az 6 karakter" autocomplete="new-password"></label>
+      <label>Yeni şifreyi tekrar yaz<input id="student-repeat" type="password" required minlength="6" maxlength="256" autocomplete="new-password"></label>
+      <p role="alert" id="student-error"></p>
+      <button id="student-save">Şifreyi kaydet</button>
+    </form>
+  </dialog>
+  <main class="campus" hidden>
     <section class="stage" aria-labelledby="robot-title">
       <header class="identity"><span class="school">Doğa Koleji</span><h1 id="robot-title">Robo Minik</h1></header>
       <div class="playground">
@@ -35,13 +104,13 @@
         <button data-move="wave" title="El salla (E)">El salla</button>
         <button data-move="dance" title="Dans et (Q)">Dans</button>
       </div>
-      <div class="stage-actions"><button id="resume">Sohbete dön</button><button id="stage-lock">Kilitle</button></div>
+      <div class="stage-actions"><button id="resume">Sohbete dön</button><button id="stage-lock">Çıkış</button></div>
       <small class="keys">← → Yürü · Boşluk Zıpla · F Uç / İn · ↑ ↓ Yükseklik · E Selam · Q Dans</small>
     </section>
     <section class="chat" aria-labelledby="chat-title">
       <header class="chat-head"><button id="to-stage" aria-label="Robot sahnesine dön">‹ Robot</button><span class="avatar" aria-hidden="true"><img src="/robot.png" alt=""></span>
-        <div><h2 id="chat-title">Robo Minik ile sohbet</h2><p>EVREN destekli eğitim asistanı</p></div>
-        <button id="chat-lock" aria-label="Sohbeti kilitle">Kilitle</button>
+        <div><h2 id="chat-title">Robo Minik ile sohbet</h2><p><span id="who"></span></p></div>
+        <button id="chat-lock" aria-label="Çıkış yap">Çıkış</button>
       </header>
       <nav class="tools" aria-label="Robo Minik menüsü">
         <button data-page="archive">Sohbetler</button>
@@ -52,8 +121,6 @@
         <p class="reply"><strong>Robo Minik</strong><span>Merhaba! Bugün neyi merak ediyorsun?</span></p>
       </div>
       <form id="chat-form" autocomplete="off">
-        <button id="privacy" type="button">Özel sohbeti aç</button>
-        <label id="access-field" hidden>Erişim kodu<input type="password" id="access" maxlength="128" autocomplete="off"></label>
         <div class="composer">
           <label class="sr-only" for="question">Mesajın</label>
           <textarea id="question" rows="1" maxlength="8000" enterkeyhint="send" required placeholder="Bir soru sor…" disabled></textarea>
@@ -63,7 +130,7 @@
         <small class="shortcut">Enter ile gönder · Shift+Enter ile alt satıra geç</small>
       </form>
       <footer>Mesajların EVREN’e gönderilir. Kişisel bilgi paylaşma.
-        <button id="install-app" hidden>Uygulamayı yükle</button>
+
       </footer>
     </section>
   </main>
@@ -76,34 +143,29 @@
     <p>Chrome’da ⋮ menüsünden “Yükle ve kısayol oluştur” veya “Ana ekrana ekle” seçeneğini aç. Yükle’ye dokun.</p>
     <p>Kurulumdan sonra ana ekranındaki Robo Minik simgesine dokunarak uygulamayı açabilirsin.</p>
   </dialog>
-  <dialog id="vault" aria-labelledby="vault-title">
-    <header><h2 id="vault-title">Özel sohbet</h2><button class="close" aria-label="Kapat">×</button></header>
-    <form id="unlock" autocomplete="off">
-      <p id="instructions"></p>
-      <label id="legacy-label" hidden>Eski kayıtları korumak için mevcut erişim kodu
-        <input type="password" id="legacy-code" maxlength="128" autocomplete="off">
-      </label>
-      <label for="secret">Kişisel sohbet parolası</label>
-      <input type="password" id="secret" required minlength="6" maxlength="256" autocomplete="off">
-      <label id="confirm-label" for="repeat-secret">Parolanı tekrarla</label>
-      <input type="password" id="repeat-secret" maxlength="256" autocomplete="off">
-      <p id="unlock-error" role="alert"></p>
-      <button id="unlock-button">Kilidi aç</button>
-    </form>
-  </dialog>
   <dialog id="archive" aria-labelledby="archive-title">
     <header><h2 id="archive-title">Sohbetlerim</h2><button class="close" aria-label="Kapat">×</button></header>
     <div class="archive-actions">
       <button id="new-chat">+ Yeni sohbet</button>
       <button id="change-password">Parolayı değiştir</button>
     </div>
+    <button id="legacy-open" hidden>Eski sohbetlerimi aktar</button>
     <p id="password-notice" role="status"></p>
-    <p>Geçmiş bu tarayıcıda kişisel parolanla şifrelenir. Ayrılırken Kilitle’ye dokun.</p>
+    <p>Geçmişin bu tarayıcıda şifreli saklanır. Öğretmenin kayıt listesinde adını, soyadını, kullanıcı adını ve kayıt tarihini görür.</p>
     <div id="threads"></div>
+  </dialog>
+  <dialog id="legacy-dialog" aria-labelledby="legacy-title">
+    <header><h2 id="legacy-title">Eski sohbetleri aktar</h2><button class="close" aria-label="Kapat">×</button></header>
+    <p>Bu tarayıcıda önceki sürümde kaydettiğin sohbetler açık hesabına kopyalanır. Eski parolan yalnızca cihazında kullanılır.</p>
+    <form id="legacy-form" autocomplete="off">
+      <label>Eski sohbet parolası<input id="legacy-password" type="password" maxlength="256" required autocomplete="off"></label>
+      <p id="legacy-error" role="alert"></p>
+      <button id="legacy-submit">Sohbetlerimi aktar</button>
+    </form>
   </dialog>
   <dialog id="password-panel" aria-labelledby="password-title">
     <header><h2 id="password-title">Parolayı değiştir</h2><button class="close" aria-label="Kapat">×</button></header>
-    <p>Bu tarayıcıdaki sohbetlerin korunur. Yeni parolan en az 6 karakter olmalı. Parolanı unutursan geçmişini kurtaramazsın.</p>
+    <p>Yeni şifren en az 6 karakter olmalı. Sohbetlerin korunur. Diğer cihazlardaki oturumların kapanır.</p>
     <form id="password-form" autocomplete="off">
       <label for="current-password">Mevcut sohbet parolası</label>
       <input type="password" id="current-password" required maxlength="256" autocomplete="current-password">
@@ -150,3 +212,4 @@
   <div id="save-warning" role="alert" hidden>Tarayıcıya kaydedilemedi. Cihazın depolama ayarlarını kontrol et.</div>
 </body>
 </html>
+

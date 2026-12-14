@@ -13,3 +13,7 @@ services:
         value: auto
       - key: ROBO_ACCESS_CODE
         generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: ROBO_ADMIN_CODE
+        sync: false
