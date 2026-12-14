@@ -502,7 +502,62 @@ let activeThread = null;
 let history = [];
 let robotName = "Robo Minik";
 
-// Recognition is push-to-talk. Only the final transcript enters the chat request.
+// Render plain text, including replies saved before formatting was normalized.
+function messageText(value) {
+  return value
+    .replace(/&#(x[0-9a-f]{1,6}|\d{1,7});/gi, (source, number) => {
+      const point = Number(number.replace(/^x/i, "0x"));
+      return point >= 32 && point <= 0x10ffff && !(point >= 0xd800 && point <= 0xdfff)
+        ? String.fromCodePoint(point) : source;
+    })
+    .replace(/\\([*#_\x60-])/g, "$1")
+    .replace(/^\s*(?:-{3,}|_{3,}|\*{3,})\s*$/gm, "\n")
+    .replace(/^[ \t]*#{1,6}[ \t]*/gm, "")
+    .replace(/#{3,}|\*{2,}|_{2,}|\x60+/g, "")
+    .replace(/^[ \t]*[-*][ \t]+/gm, "• ")
+    .replace(/\n{3,}/g, "\n\n").trim();
+}
+function spokenText(text) {
+  return messageText(text)
+    .replace(/https?:\/\/\S+/g, "bağlantı")
+    .replace(/[0-9#*]\uFE0F?\u20E3/gu, " ")
+    .replace(/[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}\uFE0E\uFE0F\u200D\u20E3\u{E0020}-\u{E007F}]/gu, " ")
+    .replace(/(\d)\s*[xX×*]\s*(?=\d)/g, "$1 çarpı ")
+    .replace(/=/g, " eşittir ")
+    .replace(/[*#_•]+/g, " ").replace(/\s+/g, " ").trim();
+}
+
+let handsFree = false;
+let nextListen = null;
+let silentAttempts = 0;
+function queueListen() {
+  if (!handsFree || !voiceAllowed() || question.value.trim()) {
+    stopVoice();
+    return;
+  }
+  const epoch = voiceEpoch;
+  voiceState("waiting", "Sıra sende…");
+  // Wait for speaker audio to fade and for the message to finish saving.
+  function resume() {
+    if (epoch !== voiceEpoch || !handsFree) return;
+    if (!voiceAllowed() || question.value.trim()) return stopVoice();
+    if (button.disabled || synth.speaking) {
+      nextListen = setTimeout(resume, 150);
+      return;
+    }
+    startCapture();
+  }
+  nextListen = setTimeout(resume, 550);
+}
+function beginConversation() {
+  stopVoice();
+  handsFree = !!(Recognition && canSpeak && !question.value.trim());
+  silentAttempts = 0;
+  if (handsFree) setVoice(true);
+  startCapture();
+}
+
+// Only a finalized transcript enters the chat request.
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 const synth = window.speechSynthesis;
 const canSpeak = !!(synth && window.SpeechSynthesisUtterance);
@@ -521,9 +576,9 @@ function voiceState(state, title = "", detail = "") {
   voiceStrip.dataset.state = state;
   byId("voice-title").textContent = title;
   byId("voice-detail").textContent = detail;
-  byId("voice-stop").textContent = state === "notice" ? "Kapat" : state === "listening" ? "İptal" : "Durdur";
-  mic.setAttribute("aria-pressed", String(state === "listening"));
-  mic.title = state === "listening" ? "Bitir ve gönder" : "Mikrofonla konuş";
+  byId("voice-stop").textContent = state === "notice" ? "Kapat" : handsFree ? "Sohbeti bitir" : "Durdur";
+  mic.setAttribute("aria-pressed", String(handsFree || state === "listening"));
+  mic.title = handsFree || capture ? "Sesli sohbeti bitir" : "Mikrofonla konuş";
   mic.setAttribute("aria-label", mic.title);
   if (pinned) messages.scrollTop = messages.scrollHeight;
 }
@@ -531,6 +586,11 @@ function voiceAllowed() {
   return session && !document.hidden && page.classList.contains("chat-open") && !document.querySelector("dialog[open]");
 }
 function stopVoice() {
+  handsFree = false;
+  cancelMedia();
+}
+function cancelMedia() {
+  clearTimeout(nextListen);
   voiceEpoch++;
   const active = capture;
   capture = null;
@@ -561,16 +621,23 @@ function speechFailed() {
   stopVoice();
   voiceState("notice", "Seslendirme başlatılamadı", "Cihazındaki Türkçe ses ayarlarını kontrol et. Yanıtın altındaki Dinle düğmesini deneyebilirsin.");
 }
-function speak(text) {
-  if (!canSpeak || !voiceAllowed()) return;
-  stopVoice();
-  const clean = text.replace(/https?:\/\/\S+/g,"bağlantı").replace(/[*#_`]+/g," ").replace(/\s+/g," ").trim();
+function speak(text, resume = false) {
+  if (!canSpeak || !voiceAllowed()) return stopVoice();
+  if (resume) cancelMedia();
+  else stopVoice();
+  const clean = spokenText(text);
   const chunks = clean.match(/.{1,155}(?:[.!?…](?=\s|$)|\s|$)|.{1,155}/gu) || [];
   const job = {timer:0};
   reading = job;
   function next() {
     if (job !== reading) return;
-    if (!chunks.length || !voiceAllowed()) { stopVoice(); return; }
+    if (!voiceAllowed()) return stopVoice();
+    if (!chunks.length) {
+      reading = null;
+      if (resume && handsFree) queueListen();
+      else voiceState("");
+      return;
+    }
     const utter = new SpeechSynthesisUtterance(chunks.shift().trim());
     job.utter = utter;
     utter.lang = "tr-TR";
@@ -597,8 +664,8 @@ function speak(text) {
   next();
 }
 function startCapture() {
-  if (!voiceAllowed() || button.disabled) return;
-  stopVoice();
+  if (!voiceAllowed() || button.disabled) return stopVoice();
+  cancelMedia();
   if (question.value.trim()) {
     voiceState("notice","Yazdığın mesaj duruyor","Konuşmadan önce mesajını gönder veya temizle.");
     return;
@@ -612,6 +679,12 @@ function startCapture() {
     voiceState("notice","Mikrofon durdu", reason);
   };
   try {
+    const quiet = () => {
+      if (handsFree && ++silentAttempts <= 2) {
+        cancelMedia();
+        queueListen();
+      } else failure("Bir süre ses duyamadım. Devam etmek için mikrofona dokun.");
+    };
     const rec = new Recognition();
     const job = {rec, timer:0, final:""};
     capture = job;
@@ -627,6 +700,7 @@ function startCapture() {
     };
     rec.onerror = e => {
       if (capture !== job) return;
+      if (e.error === "no-speech") return quiet();
       const hints = {
         "not-allowed":"Tarayıcı ayarlarından bu siteye mikrofon izni ver.",
         "service-not-allowed":"Tarayıcında konuşma tanımaya izin verilmiyor.",
@@ -643,8 +717,9 @@ function startCapture() {
       question.readOnly = false;
       button.disabled = !session;
       voiceState("");
-      if (!voiceAllowed()) return;
-      if (!job.final) return failure("Ses duyamadım. Tekrar dene.");
+      if (!voiceAllowed()) return stopVoice();
+      if (!job.final) return quiet();
+      silentAttempts = 0;
       if (job.final.length > question.maxLength) return failure("Soru çok uzun. Biraz daha kısa sor.");
       question.value = job.final;
       sizeComposer();
@@ -653,27 +728,23 @@ function startCapture() {
     question.blur();
     question.readOnly = true;
     button.disabled = true;
-    voiceState("listening","Dinliyorum…","Bitirmek için mikrofona tekrar dokun.");
+    voiceState("listening","Dinliyorum…","Konuşman bitince mesajın gönderilir.");
     job.timer = setTimeout(() => { if (capture === job) failure("Dinleme süresi doldu. Tekrar dene."); }, 45000);
     rec.start();
   } catch { failure("Mikrofon başlatılamadı. Tarayıcı izinlerini kontrol et."); }
 }
 mic.onclick = () => {
-  if (capture) {
-    try { capture.rec.stop(); } catch { stopVoice(); }
-    return;
-  }
+  if (capture || handsFree) return stopVoice();
   if (button.disabled) return;
   if (!consented && Recognition && !question.value.trim()) {
     stopVoice();
     byId("voice-intro").showModal();
-  } else startCapture();
+  } else beginConversation();
 };
 byId("voice-start").onclick = () => {
   byId("voice-intro").close();
   consented = true;
-  setVoice(true);
-  startCapture();
+  beginConversation();
 };
 voiceToggle.onclick = () => {
   stopVoice();
@@ -682,6 +753,7 @@ voiceToggle.onclick = () => {
   voiceState("notice", voiceEnabled ? "Sesli yanıtlar açık" : "Sesli yanıtlar kapalı");
 };
 byId("voice-stop").onclick = stopVoice;
+question.addEventListener("input", () => { if (handsFree) stopVoice(); });
 window.addEventListener("pagehide", stopVoice);
 document.addEventListener("visibilitychange", () => { if (document.hidden) stopVoice(); });
 
@@ -691,7 +763,7 @@ function appendMessage(sender, text, kind) {
   const label = document.createElement("strong");
   const body = document.createElement("span");
   label.textContent = sender;
-  body.textContent = text;
+  body.textContent = messageText(text);
   item.append(label, body);
   if (kind === "reply" && canSpeak) {
     const replay = document.createElement("button");
@@ -710,9 +782,10 @@ form.addEventListener("submit", async event => {
   const text = question.value.trim();
   if (!text || button.disabled || !session) return;
   const owner = session;
-  stopVoice();
+  cancelMedia();
   const requestVoice = voiceEpoch;
-  mic.disabled = true;
+  mic.disabled = !handsFree;
+  if (handsFree) voiceState("waiting", robotName + " düşünüyor…");
   const current = { role: "user", content: text };
   button.disabled = true;
   question.value = "";
@@ -733,7 +806,7 @@ form.addEventListener("submit", async event => {
     if (response.status === 401) { clearAccount(); loginError.textContent = result.error; return; }
     if (!response.ok) throw new Error(result.error);
     appendMessage(robotName, result.answer, "reply");
-    if (voiceEnabled && requestVoice === voiceEpoch && voiceAllowed()) speak(result.answer);
+    if (voiceEnabled && requestVoice === voiceEpoch && voiceAllowed()) speak(result.answer, handsFree);
     if (messages.lastElementChild.clientHeight > messages.clientHeight) {
       messages.scrollTop += messages.lastElementChild.getBoundingClientRect().top - messages.getBoundingClientRect().top - 12;
     }
@@ -741,6 +814,7 @@ form.addEventListener("submit", async event => {
     await saveThread(owner.key);
   } catch (error) {
     if (session !== owner) return;
+    if (handsFree && requestVoice === voiceEpoch) stopVoice();
     const fallback = "Bağlantı kurulamadı. Biraz sonra yeniden dene.";
     appendMessage("Sistem", error instanceof TypeError ? fallback : error.message || fallback, "error");
     if (!question.value) question.value = text;
@@ -751,7 +825,7 @@ form.addEventListener("submit", async event => {
     button.disabled = false;
     mic.disabled = false;
     document.querySelector('[data-page="archive"]').disabled = false;
-    if (!mobileChat.matches && page.classList.contains("chat-open") && !document.querySelector("dialog[open]")) question.focus();
+    if (!handsFree && !mobileChat.matches && page.classList.contains("chat-open") && !document.querySelector("dialog[open]")) question.focus();
   }
 });
 
@@ -949,7 +1023,7 @@ function renderThreads() {
     const open = document.createElement("button");
     const title = document.createElement("strong");
     const detail = document.createElement("small");
-    title.textContent = thread.messages[0].content;
+    title.textContent = messageText(thread.messages[0].content);
     detail.textContent = new Date(thread.updated).toLocaleString("tr-TR", {
       dateStyle: "medium", timeStyle: "short",
     }) + " · " + thread.messages.length + " mesaj";
