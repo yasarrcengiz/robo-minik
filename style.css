@@ -159,45 +159,67 @@ dialog a { color: #135c42; }
 
 
 .stage-actions, #to-stage, #chat-lock { display: none; }
-@media (max-width: 720px), (pointer: coarse) and (max-height: 540px) {
-  body.chat-open { overflow: hidden; }
-  .session-open .campus { display: flex; flex-direction: column; align-items: stretch; min-height: 0; height: 100dvh; }
-  .session-open:not(.chat-open) .chat, .session-open .keys { display: none; }
-  .session-open .stage { flex: 1; min-height: 0; grid-template-rows: auto minmax(0,1fr) auto auto; }
-  .session-open .stage-actions { display: flex; gap: 8px; margin-top: 10px; }
-  #resume { flex: 1; color: #134235; background: #e4f5e9; }
-  .chat-open .campus {
-    position: fixed; inset: var(--pan,0px) 0 auto; height: var(--available,100dvh);
-    padding: 0; background: #143e34;
-  }
-  .chat-open :is(.stage,footer,#privacy,.shortcut,.send-label), .access-ok #access-field { display: none; }
-  .chat-open .chat {
-    border: none; border-radius: 0; min-height: 0; box-shadow: none;
-    grid-template-rows: auto auto minmax(0,1fr) auto;
-    margin: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
-  }
-  .chat-open .chat-head { padding: 6px 10px; gap: 9px; }
-  .chat-open .chat-head > div { flex: 1; }
-  .chat-open #chat-title { font-size: 1rem; }
-  .chat-open .chat-head p { font-size: .7rem; }
-  .chat-open :is(#to-stage,#chat-lock) {
-    display: block; background: #ffffff17; font-size: .82rem; min-height: 42px; padding: 0 9px; border-radius: 12px;
-  }
-  .chat-open #messages { padding: 16px 13px; background: #eff5f1; overflow-anchor: none; }
-  .chat-open #messages p { font-size: 1rem; line-height: 1.48; max-width: 89%; border-radius: 17px 17px 17px 4px; }
-  .chat-open #messages .student { background: #176249; color: white; border-radius: 17px 17px 4px; }
-  .chat-open #messages :is(.reply,.student) strong { position: absolute; clip-path: inset(50%); }
-  .chat-open #chat-form { padding: 9px 12px max(9px,env(safe-area-inset-bottom)); gap: 8px; }
-  .chat-open #access { font-size: 16px; min-height: 38px; }
-  .chat-open .composer { padding: 4px; border-radius: 26px; border-color: #c4d7cd; }
-  .chat-open .composer:focus-within { outline: none; border-color: #237259; box-shadow: 0 0 0 2px #23725920; }
-  .chat-open #question { font-size: 16px; background: transparent; line-height: 22px; padding: 11px 10px; outline: none; min-height: 44px; max-height: 110px; }
-  .chat-open #send { width: 44px; height: 44px; border-radius: 50%; font-size: 23px; line-height: 1; padding: 0; }
-  .chat-open.compact .tools, .chat-open.compact .chat-head p { display: none; }
-  .chat-open.compact .chat { grid-template-rows: auto minmax(0,1fr) auto; }
-  .chat-open.compact #chat-form { padding-block: 5px; gap: 4px; }
-  .chat-open.compact #question { max-height: 66px; }
+/* Full-screen conversation on all devices */
+body.chat-open { overflow: hidden; }
+.session-open .campus { display: flex; flex-direction: column; align-items: stretch; min-height: 0; height: 100dvh; }
+.session-open:not(.chat-open) .chat, .session-open .keys { display: none; }
+.session-open .stage { flex: 1; min-height: 0; grid-template-rows: auto minmax(0,1fr) auto auto; }
+.session-open .stage-actions { display: flex; gap: 8px; margin-top: 10px; }
+#resume { flex: 1; color: #134235; background: #e4f5e9; }
+.chat-open .campus {
+  position: fixed; inset: var(--pan,0px) 0 auto; height: var(--available,100dvh);
+  padding: 0; background: #143e34;
 }
+.chat-open :is(.stage,footer,#privacy,.shortcut,.send-label), .access-ok #access-field { display: none; }
+.chat-open .chat {
+  flex: 1; height: auto;
+  border: none; border-radius: 0; min-height: 0; box-shadow: none;
+  grid-template-rows: auto auto minmax(0,1fr) auto;
+  margin: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+.chat-open .chat-head { padding: 6px 10px; gap: 9px; }
+.chat-open .chat-head > div { flex: 1; }
+.chat-open #chat-title { font-size: 1rem; }
+.chat-open .chat-head p { font-size: .7rem; }
+.chat-open :is(#to-stage,#chat-lock) {
+  display: block; background: #ffffff17; font-size: .82rem; min-height: 42px; padding: 0 9px; border-radius: 12px;
+}
+.chat-open #messages { padding: 16px 13px; background: #eff5f1; overflow-anchor: none; }
+.chat-open #messages p { font-size: 1rem; line-height: 1.48; max-width: 89%; border-radius: 17px 17px 17px 4px; }
+.chat-open #messages .student { background: #176249; color: white; border-radius: 17px 17px 4px; }
+.chat-open #messages :is(.reply,.student) strong { position: absolute; clip-path: inset(50%); }
+.chat-open #chat-form { padding: 9px 12px max(9px,env(safe-area-inset-bottom)); gap: 8px; }
+.chat-open #access { font-size: 16px; min-height: 38px; }
+.chat-open .composer { padding: 4px; border-radius: 26px; border-color: #c4d7cd; }
+.chat-open .composer:focus-within { outline: none; border-color: #237259; box-shadow: 0 0 0 2px #23725920; }
+.chat-open #question { font-size: 16px; background: transparent; line-height: 22px; padding: 11px 10px; outline: none; min-height: 44px; max-height: 110px; }
+.chat-open #send { width: 44px; height: 44px; border-radius: 50%; font-size: 23px; line-height: 1; padding: 0; }
+.chat-open.compact .tools, .chat-open.compact .chat-head p { display: none; }
+.chat-open.compact .chat { grid-template-rows: auto minmax(0,1fr) auto; }
+.chat-open.compact #chat-form { padding-block: 5px; gap: 4px; }
+.chat-open.compact #question { max-height: 66px; }
 @media (max-width: 380px) {
   .chat-open .avatar { display: none; }
+}
+
+@media (min-width: 721px) and (hover: hover), (min-width: 721px) and (min-height: 541px) {
+  .session-open .stage-actions { justify-self: center; width: min(100%, 410px); }
+  .session-open:not(.chat-open) .campus { min-height: 490px; padding-block: clamp(16px, 4vh, 42px); }
+  .chat-open .chat { --gutter: max(28px, (100% - 880px) / 2); }
+  .chat-open .chat-head { padding: 12px var(--gutter); gap: 14px; }
+  .chat-open #chat-title { font-size: 1.15rem; }
+  .chat-open .chat-head p { font-size: .8rem; }
+  .chat-open :is(#to-stage,#chat-lock) { padding-inline: 18px; font-size: .92rem; }
+  .chat-open :is(#to-stage,#chat-lock):hover { background: #ffffff30; }
+  .chat-open .chat-head button:focus-visible { outline-color: white; }
+  .chat-open .tools { justify-content: center; gap: 12px; padding-block: 4px; }
+  .chat-open .tools button { flex: none; padding-inline: 24px; font-size: .93rem; }
+  .chat-open #messages { padding: 28px var(--gutter); }
+  .chat-open #messages p { max-width: 78%; padding: 13px 18px; line-height: 1.6; margin-bottom: 18px; }
+  .chat-open #chat-form { padding: 14px var(--gutter); }
+  .chat-open #access-field { justify-self: start; font-size: .9rem; }
+  .chat-open #question { padding-inline: 16px; }
+  .chat-open:not(.compact) #chat-form .shortcut { display: block; text-align: center; }
+  .chat-open.compact .chat-head { padding-block: 5px; }
+  .chat-open.compact #chat-form { padding-block: 6px; }
 }

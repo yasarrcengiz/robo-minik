@@ -79,7 +79,7 @@ const mobileChat = matchMedia("(max-width: 720px), (pointer: coarse) and (max-he
 const page = document.body;
 function sizeComposer() {
   question.style.height = "";
-  if (!mobileChat.matches || !question.clientWidth) return;
+  if (!question.clientWidth) return;
   question.style.height = "auto";
   question.style.height = question.scrollHeight + "px";
 }
@@ -299,7 +299,7 @@ form.addEventListener("submit", async event => {
     if (!response.ok) throw new Error(result.error);
     if (access.value.trim()) form.classList.add("access-ok");
     appendMessage(robotName, result.answer, "reply");
-    if (mobileChat.matches && messages.lastElementChild.clientHeight > messages.clientHeight) {
+    if (messages.lastElementChild.clientHeight > messages.clientHeight) {
       messages.scrollTop += messages.lastElementChild.getBoundingClientRect().top - messages.getBoundingClientRect().top - 12;
     }
     history = [...history, current, { role: "assistant", content: result.answer }];
@@ -315,7 +315,7 @@ form.addEventListener("submit", async event => {
     status.textContent = "";
     button.disabled = false;
     document.querySelector('[data-page="archive"]').disabled = false;
-    if (!mobileChat.matches && !document.querySelector("dialog[open]") && (!access.required || access.value)) question.focus();
+    if (!mobileChat.matches && page.classList.contains("chat-open") && !document.querySelector("dialog[open]") && (!access.required || access.value)) question.focus();
   }
 });
 
@@ -420,6 +420,7 @@ function animateRobot(now) {
 }
 
 document.addEventListener("keydown", event => {
+  if (page.classList.contains("chat-open")) return;
   if (document.querySelector("dialog[open]")) return;
   const action = keys[event.code];
   if (!action || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
