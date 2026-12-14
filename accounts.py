@@ -49,11 +49,21 @@ def setup():
             db.execute("SET LOCAL search_path = robo")
             for command in DDL:
                 db.execute(command)
-            if not db.execute("SELECT id FROM teacher WHERE id=1").fetchone():
-                initial = os.environ.get("ROBO_ADMIN_CODE", "")
-                if len(initial) < 12 or initial == os.getenv("ROBO_ACCESS_CODE"):
-                    raise OSError("Configure a separate admin code")
+            # Only an explicit change to the deployment secret overrides a panel edit.
+            db.execute("ALTER TABLE teacher ADD COLUMN IF NOT EXISTS config_salt BYTEA")
+            db.execute("ALTER TABLE teacher ADD COLUMN IF NOT EXISTS config_digest BYTEA")
+            previous = db.execute("SELECT config_salt, config_digest FROM teacher WHERE id=1").fetchone()
+            initial = os.environ.get("ROBO_ADMIN_CODE", "")
+            if len(initial) < 12 or initial == os.getenv("ROBO_ACCESS_CODE"):
+                raise OSError("Configure a separate admin code")
+            if (not previous or not previous["config_salt"] or not previous["config_digest"]
+                    or not hmac.compare_digest(previous["config_digest"],
+                                               password_hash(initial, previous["config_salt"]))):
                 update_admin(db, initial)
+                config_salt = secrets.token_bytes(16)
+                db.execute("UPDATE teacher SET config_salt=%s,config_digest=%s WHERE id=1",
+                           (config_salt, password_hash(initial, config_salt)))
+                db.execute("DELETE FROM failures WHERE bucket='admin'")
         _ready = True
 
 
@@ -75,7 +85,7 @@ def password_hash(value, salt):
 
 def update_admin(db, password):
     salt = secrets.token_bytes(16)
-    db.execute("""INSERT INTO teacher VALUES(1,%s,%s) ON CONFLICT(id)
+    db.execute("""INSERT INTO teacher(id,salt,digest) VALUES(1,%s,%s) ON CONFLICT(id)
                   DO UPDATE SET salt=EXCLUDED.salt,digest=EXCLUDED.digest""",
                (salt, password_hash(password, salt)))
 
