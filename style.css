@@ -1,33 +1,92 @@
-:root { font-family: "Segoe UI", system-ui, sans-serif; color: #18352b; background: #e9f1e9; }
+:root {
+  color-scheme: light;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  color: #173b32;
+  background: #123c32;
+}
 * { box-sizing: border-box; }
 body { margin: 0; }
-main { display: grid; grid-template-columns: minmax(230px, 1fr) minmax(0, 1.4fr); min-height: 100vh; }
-.robot { display: grid; align-content: center; justify-items: center; min-height: 340px; padding: 28px;
-  color: white; text-align: center; background: linear-gradient(145deg, #112f29cc, #164e38aa), url("/arkaplan.png") center / cover; }
-.robot h1 { font-size: clamp(2.6rem, 7vw, 5rem); margin: 0; line-height: 1; letter-spacing: -0.06em; }
-.robot p { margin: 12px 0 0; font-size: 1.05rem; }
-.robot img { width: min(65%, 310px); max-height: 53vh; object-fit: contain; margin-top: 24px; }
-.chat { display: grid; grid-template-rows: auto minmax(180px, 1fr) auto; max-height: 100vh; padding: clamp(18px, 4vw, 50px); gap: 16px; }
-header h2 { margin: 0 0 8px; font-size: clamp(1.4rem, 4vw, 2.3rem); }
-header p { margin: 0; color: #425c50; }
-#messages { overflow: auto; overscroll-behavior: contain; background: #fff; padding: 16px; border-radius: 18px; }
-#messages p { width: fit-content; max-width: 92%; margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; }
-#messages span { display: block; margin-top: 3px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.reply { background: #e8f3ec; }
-.student { background: #e8efff; margin-left: auto !important; }
-.error { background: #fff0df; }
-form { display: grid; gap: 8px; }
-label { font-weight: 650; }
-label[hidden] { display: none; }
-input, textarea { width: 100%; margin-top: 4px; border: 1px solid #728f7e; border-radius: 10px; font: inherit; padding: 10px; color: inherit; }
-textarea { resize: vertical; max-height: 30vh; }
-.actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-button { border: 0; border-radius: 10px; background: #176b3a; color: white; padding: 11px 22px; font: inherit; font-weight: 700; cursor: pointer; }
-button:disabled { opacity: .65; cursor: wait; }
-:focus-visible { outline: 3px solid #235eb6; outline-offset: 2px; }
-@media (max-width: 680px) {
-  main { display: block; }
-  .robot { min-height: 0; padding: 20px; }
-  .robot img { width: 90px; max-height: 105px; margin-top: 12px; }
-  .chat { min-height: 550px; height: 72vh; }
+.campus {
+  min-height: 100vh;
+  min-height: 100svh;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(320px, 29vw, 400px);
+  align-items: center;
+  gap: clamp(24px, 4vw, 68px);
+  padding: clamp(24px, 4vw, 72px);
+  background: linear-gradient(165deg, rgba(8, 45, 47, .72), rgba(22, 66, 53, .24) 52%, rgba(9, 45, 35, .78)), url("/arkaplan.png") center / cover;
 }
+.stage {
+  position: relative;
+  align-self: stretch;
+  min-height: 480px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.identity { position: relative; z-index: 1; color: white; text-shadow: 0 2px 18px #07362780; }
+.school { display: inline-block; padding-left: .75em; border-left: 3px solid #addc73; font-size: 1rem; font-weight: 650; }
+h1 { margin: 10px 0 0; font-size: clamp(3.2rem, 6vw, 7rem); line-height: 1; letter-spacing: -.055em; }
+.mascot {
+  display: block;
+  width: min(85%, 46vh, 530px);
+  max-height: 59vh;
+  object-fit: contain;
+  place-self: center;
+  filter: drop-shadow(0 18px 15px rgba(7, 28, 24, .35));
+}
+.chat {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  height: clamp(440px, 71vh, 650px);
+  overflow: hidden;
+  border: 1px solid #e2e8dd;
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: 0 18px 64px #082e3640;
+}
+.chat-head { display: flex; gap: 12px; align-items: center; padding: 19px 18px; background: #143e34; color: #fff; }
+.avatar { display: block; width: 42px; height: 42px; flex: none; border-radius: 50%; overflow: hidden; background: #d9ede1; }
+.avatar img { width: 52px; margin: 3px 0 0 -4px; }
+h2 { margin: 0; font-size: 1.13rem; letter-spacing: -.025em; }
+.chat-head p { margin: 3px 0 0; color: #cfdfd5; font-size: .78rem; }
+#messages {
+  min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  padding: 18px 15px; background: #f6f8f4; scrollbar-width: thin;
+}
+#messages p { width: fit-content; max-width: 92%; margin: 0 0 12px; padding: 10px 13px; border-radius: 13px; font-size: .93rem; line-height: 1.48; }
+#messages strong { display: block; margin-bottom: 3px; font-size: .73rem; }
+#messages span { white-space: pre-wrap; overflow-wrap: anywhere; }
+.reply { background: #fff; border: 1px solid #dce6db; }
+#messages .student { margin-left: auto; background: #dcefe3; }
+.error { background: #fff0dc; color: #734213; }
+form { display: grid; gap: 10px; padding: 12px 15px; border-top: 1px solid #dce6db; }
+#access-field { display: flex; align-items: center; gap: 12px; font-size: .8rem; font-weight: 650; }
+#access-field[hidden], #status:empty { display: none; }
+input, textarea, button { font: inherit; }
+input, textarea { color: inherit; border: 1px solid #b4c7ba; background: white; }
+input { min-width: 0; flex: 1; border-radius: 8px; padding: 6px 10px; }
+.composer { display: flex; align-items: flex-end; gap: 5px; border: 1px solid #9cb3a2; border-radius: 12px; padding: 6px; }
+.composer:focus-within { outline: 2px solid #29734e; outline-offset: 1px; }
+textarea { min-width: 0; flex: 1; resize: none; border: 0; padding: 4px; outline: none; line-height: 1.4; }
+button { flex: none; min-height: 40px; color: white; background: #195e40; border: 0; border-radius: 8px; padding: 7px 11px; cursor: pointer; font-weight: 650; }
+button:hover { background: #124a32; }
+button:disabled { opacity: .65; cursor: wait; }
+.shortcut, #status, footer { font-size: .73rem; color: #496053; }
+footer { padding: 9px 15px 12px; border-top: 1px solid #ebeeea; }
+:focus-visible { outline: 2px solid #26684e; outline-offset: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 720px) {
+  .campus { display: flex; flex-direction: column; align-items: stretch; gap: 12px; padding: 14px 12px max(12px, env(safe-area-inset-bottom)); }
+  .stage { display: flex; min-height: 0; align-items: center; justify-content: space-between; padding: 0 12px; }
+  .school { font-size: .85rem; }
+  h1 { margin-top: 6px; font-size: clamp(2.1rem, 8vw, 3rem); }
+  .mascot { width: 76px; height: 90px; }
+  .chat { flex: 1; min-height: 360px; height: auto; border-radius: 16px; grid-template-rows: auto minmax(140px, 1fr) auto auto; }
+  .campus { height: 100dvh; min-height: 490px; }
+  .chat-head { padding: 12px 15px; }
+  input, textarea { font-size: 16px; }
+  button { min-height: 44px; }
+}
+@media (hover: none) { .shortcut { display: none; } }
