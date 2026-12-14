@@ -136,10 +136,10 @@ dialog a { color: #135c42; }
 #install-app { width: 100%; margin-top: 6px; background: #e4f2e8; color: #124b37; font-size: .86rem; }
 #install-guide img { border-radius: 18px; }
 #privacy { min-height: 36px; color: #124b37; background: #e4f2e8; font-size: .86rem; }
-#unlock { padding: 0; border: 0; }
-#unlock input { width: 100%; min-height: 44px; font-size: 16px; }
-#unlock p { margin: 0; }
-#unlock-error { color: #983a24; }
+#unlock, #password-form { padding: 0; border: 0; }
+#unlock input, #password-form input { width: 100%; min-height: 44px; font-size: 16px; }
+#unlock p, #password-form p { margin: 0; }
+#unlock-error, #password-error { color: #983a24; }
 #chat-form:has(#question:disabled) :is(.composer, #access-field, .shortcut) { display: none; }
 @media (display-mode: standalone) {
   #install-app { display: none; }
@@ -223,3 +223,9 @@ body.chat-open { overflow: hidden; }
   .chat-open.compact .chat-head { padding-block: 5px; }
   .chat-open.compact #chat-form { padding-block: 6px; }
 }
+
+.archive-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.archive-actions button { flex: 1 0 auto; min-height: 44px; font-size: .9rem; }
+#change-password, #password-notice { color: #124b37; background: #e4f2e8; }
+#password-notice:not(:empty) { padding: 10px; border-radius: 10px; }
+#password-notice:empty, #password-error:empty { display: none; }

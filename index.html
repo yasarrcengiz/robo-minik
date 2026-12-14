@@ -11,8 +11,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <title>Robo Minik | Doğa Koleji</title>
-  <link rel="stylesheet" href="/style.css?v=chat4">
-  <script src="/app.js?v=chat5" defer></script>
+  <link rel="stylesheet" href="/style.css?v=chat6">
+  <script src="/app.js?v=chat6" defer></script>
 </head>
 <body>
   <main class="campus">
@@ -93,9 +93,27 @@
   </dialog>
   <dialog id="archive" aria-labelledby="archive-title">
     <header><h2 id="archive-title">Sohbetlerim</h2><button class="close" aria-label="Kapat">×</button></header>
-    <button id="new-chat">+ Yeni sohbet</button>
+    <div class="archive-actions">
+      <button id="new-chat">+ Yeni sohbet</button>
+      <button id="change-password">Parolayı değiştir</button>
+    </div>
+    <p id="password-notice" role="status"></p>
     <p>Geçmiş bu tarayıcıda kişisel parolanla şifrelenir. Ayrılırken Kilitle’ye dokun.</p>
     <div id="threads"></div>
+  </dialog>
+  <dialog id="password-panel" aria-labelledby="password-title">
+    <header><h2 id="password-title">Parolayı değiştir</h2><button class="close" aria-label="Kapat">×</button></header>
+    <p>Bu tarayıcıdaki sohbetlerin korunur. Yeni parolan en az 6 karakter olmalı. Parolanı unutursan geçmişini kurtaramazsın.</p>
+    <form id="password-form" autocomplete="off">
+      <label for="current-password">Mevcut sohbet parolası</label>
+      <input type="password" id="current-password" required maxlength="256" autocomplete="current-password">
+      <label for="new-password">Yeni parola</label>
+      <input type="password" id="new-password" required minlength="6" maxlength="256" autocomplete="new-password">
+      <label for="confirm-password">Yeni parolayı tekrarla</label>
+      <input type="password" id="confirm-password" required minlength="6" maxlength="256" autocomplete="new-password">
+      <p id="password-error" role="alert"></p>
+      <button id="save-password">Değişikliği kaydet</button>
+    </form>
   </dialog>
   <dialog id="location-panel" aria-labelledby="location-title">
     <header><h2 id="location-title">Konumum</h2><button class="close" aria-label="Kapat">×</button></header>

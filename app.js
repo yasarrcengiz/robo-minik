@@ -47,11 +47,11 @@ let idleTimer;
 let requestedArchive = false;
 const encoder = new TextEncoder();
 
-async function deriveKey(password, salt) {
+async function deriveKey(password, salt, exportable = false) {
   const material = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveKey"]);
   return crypto.subtle.deriveKey(
     { name: "PBKDF2", salt: new Uint8Array(salt), iterations: 600000, hash: "SHA-256" },
-    material, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]
+    material, { name: "AES-GCM", length: 256 }, exportable, ["encrypt", "decrypt"]
   );
 }
 
@@ -74,6 +74,93 @@ async function unseal(key, id, record) {
   );
   return JSON.parse(new TextDecoder().decode(plain));
 }
+
+// Early vaults used the password-derived key directly for every thread.
+// On rotation protect that same key with a new password in one atomic write.
+async function openVaultKey(password, record, exportable = false) {
+  const wrappingKey = await deriveKey(password, record.salt, exportable);
+  const payload = await unseal(wrappingKey, vaultId, record);
+  if (payload === "Robo Minik") return wrappingKey;
+  if (payload?.version !== 2 || !Array.isArray(payload.key) || payload.key.length !== 32) throw new Error();
+  return crypto.subtle.importKey("raw", new Uint8Array(payload.key), "AES-GCM", exportable, ["encrypt", "decrypt"]);
+}
+
+async function protectVaultKey(key, password) {
+  const salt = [...crypto.getRandomValues(new Uint8Array(16))];
+  const wrappingKey = await deriveKey(password, salt);
+  const bytes = new Uint8Array(await crypto.subtle.exportKey("raw", key));
+  const record = { salt, ...await seal(wrappingKey, vaultId, { version: 2, key: [...bytes] }) };
+  const restored = await openVaultKey(password, record);
+  const proof = await seal(key, vaultId, "verify");
+  if (await unseal(restored, vaultId, proof) !== "verify") throw new Error();
+  return JSON.stringify(record);
+}
+
+const passwordPanel = byId("password-panel");
+const passwordForm = byId("password-form");
+const passwordError = byId("password-error");
+const savePassword = byId("save-password");
+let passwordAttempt = 0;
+function resetPasswordForm() {
+  passwordAttempt++;
+  passwordForm.reset();
+  passwordError.textContent = "";
+  savePassword.disabled = false;
+}
+passwordPanel.addEventListener("close", resetPasswordForm);
+byId("change-password").onclick = () => {
+  if (!session) return;
+  resetPasswordForm();
+  byId("password-notice").textContent = "";
+  passwordPanel.showModal();
+  byId("current-password").focus();
+};
+passwordForm.onsubmit = async event => {
+  event.preventDefault();
+  if (!session || savePassword.disabled) return;
+  const owner = session;
+  const attempt = ++passwordAttempt;
+  const active = () => owner === session && passwordPanel.open && passwordAttempt === attempt;
+  const current = byId("current-password").value;
+  const next = byId("new-password").value;
+  if (next.trim().length < byId("new-password").minLength) {
+    passwordError.textContent = "Yeni parola en az 6 karakter olmalı.";
+    return;
+  }
+  if (next !== byId("confirm-password").value) {
+    passwordError.textContent = "Yeni parolalar eşleşmiyor.";
+    return;
+  }
+  if (current === next) {
+    passwordError.textContent = "Yeni parolan mevcut parolandan farklı olmalı.";
+    return;
+  }
+  savePassword.disabled = true;
+  passwordError.textContent = "Parola kontrol ediliyor…";
+  try {
+    if (localStorage.getItem(vaultId) !== owner.record) return lockChat();
+    let key;
+    try {
+      key = await openVaultKey(current, JSON.parse(owner.record), true);
+    } catch (problem) {
+      if (problem.name !== "OperationError") throw problem;
+      if (active()) passwordError.textContent = "Mevcut parola yanlış.";
+      return;
+    }
+    if (!active()) return;
+    const replacement = await protectVaultKey(key, next);
+    if (!active()) return;
+    if (localStorage.getItem(vaultId) !== owner.record) return lockChat();
+    localStorage.setItem(vaultId, replacement);
+    owner.record = replacement;
+    byId("password-notice").textContent = "Parolan değiştirildi. Sohbet geçmişin korundu.";
+    passwordPanel.close();
+  } catch {
+    if (active()) passwordError.textContent = "Parola değiştirilemedi. Tarayıcının kayıt iznini ve boş alanını kontrol et.";
+  } finally {
+    if (active()) savePassword.disabled = false;
+  }
+};
 
 const mobileChat = matchMedia("(max-width: 720px), (pointer: coarse) and (max-height: 540px)");
 const page = document.body;
@@ -112,6 +199,9 @@ function lockChat() {
   form.classList.remove("access-ok");
   question.style.height = "";
   session = null;
+  passwordPanel.close();
+  resetPasswordForm();
+  byId("password-notice").textContent = "";
   clearTimeout(idleTimer);
   unlockAttempt++;
   vault.close();
@@ -194,17 +284,17 @@ byId("unlock").onsubmit = async event => {
         return;
       }
     }
-    const stored = readLocal(vaultId);
+    let record = localStorage.getItem(vaultId);
+    const stored = JSON.parse(record);
     const salt = stored?.salt || [...crypto.getRandomValues(new Uint8Array(16))];
-    const key = await deriveKey(password, salt);
+    const key = stored ? await openVaultKey(password, stored) : await deriveKey(password, salt);
     if (attempt !== unlockAttempt || !vault.open) return;
-    if (stored) {
-      await unseal(key, vaultId, stored);
-    } else {
+    if (!stored) {
       if (!create || localStorage.getItem(vaultId)) throw new Error();
       const check = await seal(key, vaultId, "Robo Minik");
       if (attempt !== unlockAttempt || !vault.open || localStorage.getItem(vaultId)) return;
-      localStorage.setItem(vaultId, JSON.stringify({ salt, ...check }));
+      record = JSON.stringify({ salt, ...check });
+      localStorage.setItem(vaultId, record);
     }
     const loaded = new Map();
     for (const id of Object.keys(localStorage)) {
@@ -226,7 +316,8 @@ byId("unlock").onsubmit = async event => {
     }
     if (attempt !== unlockAttempt || !vault.open) return;
     for (const [id, thread] of loaded) threads.set(id, thread);
-    session = { key };
+    if (localStorage.getItem(vaultId) !== record) return lockChat();
+    session = { key, record };
     vault.close();
     resetIdle();
     button.disabled = question.disabled = false;
