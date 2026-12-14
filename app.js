@@ -149,7 +149,7 @@ function requestUnlock(archive) {
   byId("unlock").reset();
   byId("unlock-error").textContent = "";
   byId("instructions").textContent = create
-    ? "Bu tarayıcı için en az 10 karakterli kişisel bir parola oluştur. Varsa eski sohbetler bu parolayla korunacak. Parolanı unutursan geçmiş kurtarılamaz."
+    ? "Bu tarayıcı için en az 6 karakterli kişisel bir parola oluştur. Varsa eski sohbetler bu parolayla korunacak. Parolanı unutursan geçmiş kurtarılamaz."
     : "Bu cihazda oluşturduğun kişisel parolayı gir. Sohbet arka plana geçince veya 3 dakika işlem yapılmayınca kilitlenir.";
   byId("confirm-label").hidden = byId("repeat-secret").hidden = !create;
   byId("repeat-secret").required = create;
@@ -178,8 +178,8 @@ byId("unlock").onsubmit = async event => {
   const error = byId("unlock-error");
   const password = byId("secret").value;
   const create = byId("repeat-secret").required;
-  if (create && (password.trim().length < 10 || password !== byId("repeat-secret").value)) {
-    error.textContent = "En az 10 karakterli aynı parolayı iki kutuya da yaz.";
+  if (create && (password.trim().length < byId("secret").minLength || password !== byId("repeat-secret").value)) {
+    error.textContent = "En az 6 karakterli aynı parolayı iki kutuya da yaz.";
     return;
   }
   byId("unlock-button").disabled = true;
